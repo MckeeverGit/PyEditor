@@ -50,6 +50,9 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Theme > Monokai (dark): the classic Monokai colors, from VS Code's built-in Monokai theme
   (MIT License, credit in the README). Keywords, comments and errors are a shade lighter
   and the current-line highlight a shade darker, for readability.
+- Theme > Add Theme from File… and Theme > Use This File as a Theme: pick or open a theme's
+  .json and PyEditor checks it, saves a copy in your themes folder and switches to it (no
+  more copying files by hand).
 - Theme > Dracula (dark): the free Dracula theme's colors exactly as in VS Code (MIT License,
   credit in the README).
 
@@ -93,6 +96,10 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   opens no network port. Key-like values are hidden on screen.
 - Tests only run when you ask; Stop ends everything they started. Failure messages and the
   PROBLEMS list hide key-like text.
+- Adding a theme from a file only accepts real theme files (256 KB at most, valid colors),
+  keeps only the name, light/dark and colors, cleans control and text-direction characters
+  and `../` out of the name so the copy always lands in the themes folder, and never
+  replaces a built-in theme.
 - One window: a second launch hands over its files through a socket in a folder only your
   account can open (the sender's account is checked on Linux); only file paths are accepted.
 

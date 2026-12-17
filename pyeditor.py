@@ -44,6 +44,7 @@ import time
 import random
 import tkinter as tk
 import traceback
+import unicodedata
 import warnings
 import webbrowser
 from html.parser import HTMLParser
@@ -5056,11 +5057,114 @@ class PyEditor:
                     m.add_radiobutton(label="  " + name, variable=self.theme_var, value=name,
                                       command=lambda n=name: self.set_theme(n))
         m.add_separator()
+        m.add_command(label="Add Theme from File…", command=self.add_theme_from_file)
+        m.add_command(label="Use This File as a Theme", command=self.use_open_file_as_theme)
         m.add_command(label="Save Current Theme as New…", command=self.save_theme_copy)
         m.add_command(label="Reload Themes", command=self.reload_themes)
         m.add_command(label="Open Themes Folder", command=lambda: self.open_folder(THEMES_DIR))
         m.add_command(label="How to Make Themes",
                       command=lambda: self.open_folder(THEME_GUIDE_PATH))
+
+    THEME_FILE_LIMIT = 256 * 1024       # a theme is under 2 KB; anything this big isn't one
+
+    def add_theme_from_file(self, path=None):
+        """Theme > Add Theme from File…: check a theme .json, save a clean copy in the themes
+        folder and switch to it."""
+        if path is None:
+            here = self.doc.path if self.doc and self.doc.path else None
+            path = choose_path(self.root, "open", title="Add a Theme",
+                               filetypes=[("Theme files", "*.json"), ("All files", "*")],
+                               initialdir=os.path.dirname(here) if here else
+                               self.config.get("last_theme_dir") or self.config.get("last_dir"))
+        if not path:
+            return None
+        name = os.path.basename(path)
+        try:
+            data = self.read_theme_file(path)
+            theme_name = self.clean_theme_name(data.get("name"), path)
+            self.make_theme(data, name)            # checks the mode and every color
+        except (OSError, ValueError, tk.TclError) as ex:
+            messagebox.showerror(APP_NAME, f"{name} can't be used as a theme:\n\n{ex}\n\n"
+                                 "Theme > How to Make Themes shows what a theme file looks like.",
+                                 parent=self.root)
+            return None
+        self.config["last_theme_dir"] = os.path.dirname(os.path.abspath(path))
+        if theme_name in BUILTIN_THEMES:         # never replace a built-in theme
+            theme_name += " (yours)"
+        clean = {"name": theme_name, "mode": data.get("mode") or "dark"}
+        if isinstance(data.get("base"), str) and data["base"] in BUILTIN_THEMES:
+            clean["base"] = data["base"]
+        if isinstance(data.get("about"), str):
+            clean["about"] = self.clean_theme_name(data["about"], path, limit=500)
+        clean["colors"] = {k: v for k, v in data["colors"].items() if k in COLOR_KEYS}
+        fname = re.sub(r"[^\w\- ()]+", "", theme_name).strip(" .") or "theme"
+        os.makedirs(THEMES_DIR, exist_ok=True)
+        dest = os.path.join(THEMES_DIR, fname + ".json")
+        if os.path.realpath(os.path.dirname(dest)) != os.path.realpath(THEMES_DIR):
+            return None                          # can't happen after the cleaning; just in case
+        text = json.dumps(clean, indent=2, ensure_ascii=False) + "\n"
+        if os.path.exists(dest):
+            try:
+                with open(dest, encoding="utf-8") as f:
+                    same = f.read() == text
+            except OSError:
+                same = False
+            if not same and not messagebox.askyesno(
+                    APP_NAME, f"You already have a theme saved as {fname}.json. Replace it with "
+                    f"the one from {name}?", parent=self.root):
+                return None
+        tmp = dest + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, dest)
+        self.reload_themes()
+        if theme_name in THEMES:
+            self.set_theme(theme_name)
+            self.flash_status(f"✓ Added the theme {theme_name} and switched to it. It's in "
+                              "Theme > Your themes from now on.", 6)
+        return theme_name
+
+    def use_open_file_as_theme(self):
+        """Theme > Use This File as a Theme: the .json open in the editor (saved first)."""
+        doc = self.doc
+        if not doc or not doc.path or not doc.path.lower().endswith(".json"):
+            messagebox.showinfo(APP_NAME, "Open a theme's .json file first (or use Theme > Add "
+                                "Theme from File…).", parent=self.root)
+            return None
+        if doc.modified and not self.save(doc):
+            return None
+        return self.add_theme_from_file(doc.path)
+
+    def read_theme_file(self, path):
+        """The theme file's contents, or ValueError saying what's wrong with it."""
+        if os.path.isdir(path):
+            raise ValueError("That's a folder, not a file.")
+        if os.path.getsize(path) > self.THEME_FILE_LIMIT:
+            raise ValueError("It's far too big to be a theme file.")
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except UnicodeDecodeError:
+            raise ValueError("It isn't a text file.") from None
+        except json.JSONDecodeError as ex:
+            raise ValueError(f"It isn't valid JSON (line {ex.lineno}: {ex.msg}).") from None
+        if not isinstance(data, dict) or not isinstance(data.get("colors"), dict):
+            raise ValueError('It has no "colors" section, so it isn\'t a theme file.')
+        if not data["colors"]:
+            raise ValueError('Its "colors" section is empty.')
+        bad = [k for k, v in data["colors"].items() if not isinstance(v, str)]
+        if bad:
+            raise ValueError(f'"{bad[0]}" must be a color like "#1e1e1e".')
+        return data
+
+    @staticmethod
+    def clean_theme_name(value, path, limit=60):
+        """A theme name safe to show in menus: no control or text-direction characters."""
+        if not isinstance(value, str) or not value.strip():
+            value = os.path.splitext(os.path.basename(path))[0]
+        value = "".join(ch for ch in value if not unicodedata.category(ch).startswith("C"))
+        value = " ".join(value.split())[:limit].strip()
+        return value or "My Theme"
 
     def save_theme_copy(self):
         name = simpledialog.askstring(APP_NAME, "Name for your new theme:",

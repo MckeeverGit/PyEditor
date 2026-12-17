@@ -527,6 +527,12 @@ Everything you can customize lives in `~/.config/pyeditor/`:
 
 Settings (theme, font, size, author name) are saved in `~/.config/pyeditor.json`.
 
+**Adding a theme someone gave you:** Theme > **Add Theme from File…** and pick its `.json`
+(or open it in PyEditor and choose Theme > **Use This File as a Theme**). PyEditor checks it,
+saves a copy in `themes/` and switches to it. Files that aren't themes are refused with the
+reason; only the name, light/dark and colors are kept, and a file can't replace a built-in
+theme.
+
 ## Project layout
 ```
 pyeditor.py                 the app

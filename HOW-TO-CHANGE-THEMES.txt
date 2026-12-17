@@ -60,6 +60,14 @@ says Ctrl, Mac users can press Command instead.
   QUICK START (3 ways)
 --------------------------------------------------------------
 
+GOT A THEME FILE ALREADY? (from a friend, a download, or one you
+made somewhere else)
+   - Choose Theme > Add Theme from File... and pick the .json file.
+     PyEditor checks it, saves a copy in your themes folder and
+     switches to it. No copying files by hand.
+   - Or open the .json in PyEditor and choose
+     Theme > Use This File as a Theme.
+
 1. EASIEST - start from a theme you already like
    - Pick a theme from the Theme menu.
    - Choose Theme > Save Current Theme as New...
@@ -210,7 +218,8 @@ Common messages:
   SHARING THEMES
 --------------------------------------------------------------
 
-A theme is one file. Send it to a friend; they drop it in their
-themes folder and choose Theme > Reload Themes.
+A theme is one file. Send it to a friend; they choose
+Theme > Add Theme from File... and pick it. (Or drop it in their
+themes folder and choose Theme > Reload Themes.)
 
 Extensions can also add themes from code. See EXTENSIONS.md.
