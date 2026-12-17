@@ -1,0 +1,169 @@
+==============================================================
+  PyEditor - How to Make and Change Themes
+==============================================================
+
+A theme is a small text file ending in .json that lists colors.
+PyEditor loads every .json file in your themes folder:
+
+    ~/.config/pyeditor/themes/
+
+(Quickest way there: Theme menu > Open Themes Folder.)
+
+If you installed PyEditor from the App Center (snap), the folder is:
+
+    ~/snap/pyeditor/current/.config/pyeditor/themes/
+
+
+--------------------------------------------------------------
+  QUICK START (3 ways)
+--------------------------------------------------------------
+
+1. EASIEST - start from a theme you already like
+   - Pick a theme from the Theme menu.
+   - Choose Theme > Save Current Theme as New...
+   - Give it a name. PyEditor saves the file and offers to open it.
+   - Change the colors, save, then choose Theme > Reload Themes.
+
+2. FROM THE TEMPLATE
+   - In the themes folder, copy _TEMPLATE.json and rename the copy,
+     e.g.  Ocean Breeze.json   (files starting with _ are ignored,
+     so the template itself never shows up in the menu).
+   - Change "name" and the colors, save, Theme > Reload Themes.
+
+3. TINY THEME - change only a few colors
+   You don't have to list every color. Anything you leave out is
+   copied from a built-in theme. This is a complete, working theme:
+
+       {
+         "name": "Midnight Pink Strings",
+         "mode": "dark",
+         "base": "Midnight (dark)",
+         "colors": {
+           "string": "#ff79c6"
+         }
+       }
+
+
+--------------------------------------------------------------
+  THE TOP OF THE FILE
+--------------------------------------------------------------
+
+"name"    The name shown in the Theme menu. Any text you like.
+          If two themes share a name, your file wins over the
+          built-in one.
+
+"mode"    "light" or "dark". Decides which group the theme is in,
+          and which theme the Light/Dark button (Ctrl+T) jumps to.
+
+"base"    (optional) A built-in theme to borrow any missing colors
+          from. Must match a menu name exactly:
+              "Paper (light)"   "Sepia (light)"   "Snow (light)"
+              "Midnight (dark)" "Forest (dark)"   "Ocean (dark)"
+          If you leave it out, light themes borrow from Paper and
+          dark themes borrow from Midnight.
+
+"colors"  The list of colors, explained line by line below.
+
+
+--------------------------------------------------------------
+  EVERY COLOR, LINE BY LINE
+--------------------------------------------------------------
+
+-- The editing area ------------------------------------------
+
+"bg"             Background of the area where you type code.
+"fg"             Normal text: variable names, operators like + = ,
+                 and anything that isn't color-coded below.
+"cursor"         The blinking text cursor.
+"select"         Background behind text you highlight with the mouse
+                 or Shift+arrows.
+"current_line"   Faint background strip on the line the cursor is
+                 on. Keep it close to "bg" so it's subtle.
+"bracket_match"  Background behind a bracket and its partner when
+                 the cursor is next to one:  ( ) [ ] { }
+
+-- The line-number strip (and toolbar, menus, status bar) -----
+
+"gutter_bg"      Background of the line numbers on the left. Also
+                 used for the toolbar, menus and bottom status bar.
+"gutter_fg"      Color of the line numbers. Also the status-bar text
+                 and greyed-out menu items.
+
+-- The output panel (bottom, where Run shows results) ---------
+
+"output_bg"      Background of the output panel.
+"output_fg"      Normal output, i.e. whatever print() shows.
+"error"          Error messages and tracebacks.
+
+-- Color-coding (syntax highlighting) -------------------------
+   Example code is shown with the part that gets the color.
+
+"keyword"        Python's own words:
+                     def  class  if  else  for  while  return
+                     import  from  True  False  None  and  or ...
+"builtin"        Ready-made functions and types:
+                     print  len  range  str  int  list  open ...
+"string"         Text in quotes:   "hello"   'hi'   """long text"""
+"comment"        Everything after a #   (shown in italics)
+"number"         Numbers:   42   3.14   0xFF   1_000_000
+"defname"        The name right after def or class:
+                     def  greet(name):      <- greet
+                     class  Player:         <- Player
+"decorator"      Lines starting with @:   @property   @staticmethod
+"self"           The words  self  and  cls
+
+
+--------------------------------------------------------------
+  WRITING COLORS
+--------------------------------------------------------------
+
+Use a # followed by 6 hex digits:  "#RRGGBB"
+    RR = red, GG = green, BB = blue, each from 00 (none) to ff (full)
+
+    "#000000" black       "#ffffff" white       "#808080" grey
+    "#ff0000" red         "#00ff00" green       "#0000ff" blue
+    "#ffd700" gold        "#ff79c6" pink        "#1e1f22" near-black
+
+Color names like "red", "navy" or "salmon" also work.
+
+To pick colors, use any online "color picker", or the one in
+GIMP / Inkscape / LibreOffice, and copy the #code it gives you.
+
+Tips
+- Dark themes: keep "bg" very dark and "fg" light (not pure white;
+  something like #d4d4d4 is easier on the eyes).
+- Light themes: the reverse - a very light "bg" and dark "fg".
+- Make "comment" quieter (closer to "bg") than the other colors so
+  your real code stands out.
+
+
+--------------------------------------------------------------
+  RULES THE FILE MUST FOLLOW (JSON)
+--------------------------------------------------------------
+
+- Every name and every color goes in "double quotes".
+- Put a comma after every line inside { } EXCEPT the last one.
+- No comments are allowed inside a .json file.
+- The file name doesn't matter, but it must end in .json.
+
+If a theme has a mistake, PyEditor still starts. It shows the
+problem in red in the output panel (with the file name), and leaves
+that theme out of the menu. Fix it and choose Theme > Reload Themes.
+
+Common messages:
+  "Expecting ',' delimiter"        - a comma is missing at the end
+                                     of the line before
+  "Expecting property name"        - an extra comma after the last
+                                     line inside { }
+  unknown color name "..."         - a misspelled color, or a color
+                                     name PyEditor doesn't know
+
+
+--------------------------------------------------------------
+  SHARING THEMES
+--------------------------------------------------------------
+
+A theme is one file. Send it to a friend; they drop it in their
+themes folder and choose Theme > Reload Themes.
+
+Extensions can also add themes from code. See EXTENSIONS.md.

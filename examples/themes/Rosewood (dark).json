@@ -1,0 +1,25 @@
+{
+  "name": "Rosewood (dark)",
+  "mode": "dark",
+  "colors": {
+    "bg": "#241b1f",
+    "fg": "#e6d6da",
+    "cursor": "#ffd1dc",
+    "select": "#5a3442",
+    "current_line": "#2d2227",
+    "bracket_match": "#4a3a2e",
+    "gutter_bg": "#1e1619",
+    "gutter_fg": "#7a5f68",
+    "output_bg": "#1a1316",
+    "output_fg": "#e6d6da",
+    "error": "#ff8080",
+    "keyword": "#f28fad",
+    "builtin": "#8fd3c7",
+    "string": "#c3e88d",
+    "comment": "#8a6f78",
+    "number": "#f7b267",
+    "defname": "#9ab8ff",
+    "decorator": "#f4d58d",
+    "self": "#ff9e9e"
+  }
+}
