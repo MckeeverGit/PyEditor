@@ -23,6 +23,18 @@ Color-coding, auto-closing brackets, themes, fonts, extensions, boilerplate temp
 built-in Claude chat panel. Built on Python's standard library (tkinter); the Claude panel
 adds Anthropic's `anthropic` library, which PyEditor installs for you.
 
+## Download
+Get the installer for your computer (version 0.7.0):
+
+| Computer | Download | Then |
+|---|---|---|
+| Ubuntu / Debian | [pyeditor_0.7.0_all.deb](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.0/pyeditor_0.7.0_all.deb) | `sudo apt install ./pyeditor_0.7.0_all.deb` |
+| Any Linux with Flatpak | [PyEditor-0.7.0.flatpak](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.0/PyEditor-0.7.0.flatpak) | `flatpak install --user PyEditor-0.7.0.flatpak` |
+| Mac (macOS 11 or newer) | [PyEditor-0.7.0-mac.zip](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.0/PyEditor-0.7.0-mac.zip) | unzip, drag **PyEditor.app** to Applications |
+
+All versions: [Releases](https://github.com/MckeeverGit/PyEditor/releases). See
+[Installing on other computers](#installing-on-other-computers) for what each one needs.
+
 ## Running it
 - **App menu:** search for "PyEditor" (after running `./install.sh` once)
 - **Terminal:** `pyeditor` or `pyeditor somefile.py`
