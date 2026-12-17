@@ -11,7 +11,7 @@ cp "$SRC"/*.py "$DEST/"
 cp -r "$SRC/examples" "$DEST/"
 cp "$SRC/data/pyeditor.png" "$SRC"/data/splash-logo*.png "$DEST/data/"
 cp -r "$SRC/data/icons" "$DEST/data/"
-cp "$SRC/README.md" "$SRC/CHANGELOG.md" "$SRC/EXTENSIONS.md" \
+cp "$SRC/LICENSE" "$SRC/README.md" "$SRC/CHANGELOG.md" "$SRC/EXTENSIONS.md" \
    "$SRC/HOW-TO-CHANGE-THEMES.txt" "$SRC/theme-template.json" "$DEST/"
 find "$DEST" -name __pycache__ -prune -exec rm -rf {} +
 chmod 755 "$DEST/pyeditor.py"

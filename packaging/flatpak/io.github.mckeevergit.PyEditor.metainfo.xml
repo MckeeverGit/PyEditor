@@ -5,6 +5,7 @@
   <summary>A simple, friendly code editor for learning Python</summary>
   <developer id="io.github.mckeevergit"><name>William McKeever</name></developer>
   <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
   <launchable type="desktop-id">io.github.mckeevergit.PyEditor.desktop</launchable>
   <url type="homepage">https://github.com/MckeeverGit/PyEditor</url>
   <description>

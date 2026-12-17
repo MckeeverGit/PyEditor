@@ -2,6 +2,7 @@ name: pyeditor            # must be unique in the Snap Store: check with `snapcr
 title: PyEditor
 base: core24
 version: '0.7.0'
+license: GPL-3.0-or-later
 summary: A simple, good-looking Python editor
 description: |
   PyEditor is a lightweight Python editor for people who want something

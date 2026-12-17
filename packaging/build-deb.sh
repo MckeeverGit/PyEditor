@@ -15,6 +15,18 @@ ln -s /opt/pyeditor/pyeditor.py "$ROOT/usr/bin/pyeditor"
 cp "$SRC/data/pyeditor.desktop" "$ROOT/usr/share/applications/pyeditor.desktop"
 cp -r "$SRC/data/icons/hicolor" "$ROOT/usr/share/icons/"
 
+mkdir -p "$ROOT/usr/share/doc/pyeditor"
+cat > "$ROOT/usr/share/doc/pyeditor/copyright" <<COPYRIGHT
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: PyEditor
+Source: https://github.com/MckeeverGit/PyEditor
+
+Files: *
+Copyright: 2026 William McKeever
+License: GPL-3.0+
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in /usr/share/common-licenses/GPL-3, and in /opt/pyeditor/LICENSE.
+COPYRIGHT
 chmod -R u=rwX,go=rX "$ROOT"
 cat > "$ROOT/DEBIAN/control" <<CONTROL
 Package: pyeditor

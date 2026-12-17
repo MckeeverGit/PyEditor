@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# PyEditor - Copyright (C) 2026 William McKeever
+# Free software under the GNU General Public License v3 or later; see the LICENSE file.
 """PyEditor - a simple Python editor.
 
 Features:

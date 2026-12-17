@@ -353,3 +353,11 @@ The App Center lists apps from the **Snap Store**. The packaging recipe is `snap
 **Good to know about the snap version:** code you run with F5 uses the Python bundled inside
 the snap. Python packages installed with `pip` on your system won't be importable there. The
 version from `install.sh` uses your system Python and doesn't have this limit.
+
+## License
+PyEditor is free software, released under the **GNU General Public License v3** (or, at
+your option, any later version). You may use it, study it, change it and share it, as long
+as anything you pass on stays under the same license, with its source code. See
+[LICENSE](LICENSE) for the full terms.
+
+Copyright © 2026 William McKeever

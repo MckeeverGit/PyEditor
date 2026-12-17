@@ -12,6 +12,8 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   Linux.
 
 ### Added
+- **License:** PyEditor is free software under the GNU GPL v3 (or later). The `LICENSE`
+  file is included in the repository and every installer, and the README links to it.
 - **Installers for other computers** (`packaging/`): a `.deb` for Ubuntu/Debian, a
   `.flatpak` for any Linux (it builds its own Python with Tk; git, the terminal and the file
   chooser use the host's through flatpak-spawn), and a Mac app (`PyEditor.app` in a zip; it
