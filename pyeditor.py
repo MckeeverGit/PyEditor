@@ -190,6 +190,20 @@ THEMES = {
         "comment": "#9b9886", "number": "#ae81ff", "defname": "#a6e22e",
         "decorator": "#fd971f", "self": "#fd971f",
     },
+    # Dracula, from the VS Code theme by Zeno Rocha and contributors (MIT License,
+    # Copyright (c) 2016 Dracula Theme, https://github.com/dracula/visual-studio-code).
+    # Colors as in VS Code, not adjusted for contrast (comments are 3:1). VS Code marks
+    # the current line with a border; Tk can't, so it gets Dracula's lighter background.
+    "Dracula (dark)": {
+        "mode": "dark",
+        "bg": "#282a36", "fg": "#f8f8f2", "cursor": "#f8f8f2",
+        "select": "#44475a", "gutter_bg": "#21222c", "gutter_fg": "#6272a4",
+        "current_line": "#343746", "output_bg": "#282a36", "output_fg": "#f8f8f2",
+        "error": "#ff5555", "bracket_match": "#44475a",
+        "keyword": "#ff79c6", "builtin": "#8be9fd", "string": "#f1fa8c",
+        "comment": "#6272a4", "number": "#bd93f9", "defname": "#50fa7b",
+        "decorator": "#50fa7b", "self": "#bd93f9",
+    },
     "Snow (light)": {
         "mode": "light",
         "bg": "#ffffff", "fg": "#1f2328", "cursor": "#1f2328",

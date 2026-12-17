@@ -50,6 +50,8 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Theme > Monokai (dark): the classic Monokai colors, from VS Code's built-in Monokai theme
   (MIT License, credit in the README). Keywords, comments and errors are a shade lighter
   and the current-line highlight a shade darker, for readability.
+- Theme > Dracula (dark): the free Dracula theme's colors exactly as in VS Code (MIT License,
+  credit in the README).
 
 ### Fixed
 - Typing in long files no longer stalls: coloring the code and drawing the minimap after

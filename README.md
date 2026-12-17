@@ -570,7 +570,7 @@ PyEditor is meant to be usable by everyone. Here's what works today, and what do
 **High-contrast themes.** Theme > High Contrast (dark), High Contrast (light) and High Contrast
 Yellow (dark). Every color in them is at least 7:1 against the background (WCAG AAA). Every
 color in the other built-in themes, including One Dark Pro and Monokai, is at least 4.5:1
-(WCAG AA).
+(WCAG AA), except Dracula, which keeps its VS Code colors exactly (its comments are about 3:1).
 Ctrl+Plus makes all text bigger.
 
 **Not color alone.** Errors show ✖ and warnings show ▲ in the line numbers. Error lines are
@@ -657,4 +657,6 @@ Copyright (c) Microsoft Corporation, MIT License (itself based on
 [Colorsublime-Themes](https://github.com/Colorsublime/Colorsublime-Themes); Monokai was
 created by Wimer Hazenberg). In both, a few colors are a shade lighter in PyEditor so every
 color reads at 4.5:1 or better. PyEditor's Monokai is the classic scheme, not the paid
-Monokai Pro.
+Monokai Pro. The Dracula theme's colors come from
+[Dracula for VS Code](https://github.com/dracula/visual-studio-code), Copyright (c) 2016
+Dracula Theme, MIT License; it's the free Dracula, not the paid Dracula Pro.
