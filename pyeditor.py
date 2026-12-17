@@ -49,6 +49,10 @@ from tkinter import filedialog, messagebox, simpledialog, ttk, font as tkfont
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import claude_panel  # noqa: E402  (the Claude chat panel, next to this file)
+import formatter as code_formatter  # noqa: E402  (Format Document)
+from livepreview import LivePreview  # noqa: E402  (auto-reloading web pages)
+from gitpanel import GitPanel  # noqa: E402  (the GIT tab)
+from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
 from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
 
@@ -180,17 +184,18 @@ CLOSERS = set(")]}")
 # Every language maps its pieces onto the same theme color names, so all
 # themes work for every language.
 LANG_NAMES = {"python": "Python", "html": "HTML", "css": "CSS", "javascript": "JavaScript",
-              "json": "JSON", "text": "Plain Text"}
+              "json": "JSON", "markdown": "Markdown", "text": "Plain Text"}
 EXT_LANG = {".py": "python", ".pyw": "python", ".html": "html", ".htm": "html",
             ".css": "css", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript",
-            ".json": "json", ".txt": "text", ".md": "text"}
+            ".json": "json", ".txt": "text", ".md": "markdown", ".markdown": "markdown"}
 LANG_EXT = {"python": ".py", "html": ".html", "css": ".css", "javascript": ".js",
-            "json": ".json", "text": ".txt"}
+            "json": ".json", "markdown": ".md", "text": ".txt"}
 FILETYPES = {"python": ("Python", "*.py *.pyw"), "html": ("HTML", "*.html *.htm"),
              "css": ("CSS", "*.css"), "javascript": ("JavaScript", "*.js *.mjs *.cjs"),
-             "json": ("JSON", "*.json"), "text": ("Text", "*.txt *.md")}
+             "json": ("JSON", "*.json"), "markdown": ("Markdown", "*.md *.markdown"),
+             "text": ("Text", "*.txt")}
 COMMENTS = {"python": ("#", ""), "javascript": ("//", ""), "css": ("/*", "*/"),
-            "html": ("<!--", "-->")}
+            "html": ("<!--", "-->"), "markdown": ("<!--", "-->")}
 VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta",
              "param", "source", "track", "wbr"}
 OPTIONAL_CLOSE = {"p", "li", "td", "th", "tr", "option", "optgroup", "dt", "dd", "thead",
@@ -228,6 +233,31 @@ JSON_RE = re.compile("|".join([
     r"(?P<keyword>\b(?:true|false|null)\b)",
     r"(?P<number>-?\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)",
 ]))
+
+# Markdown: each group's name is a theme color (a number on the end keeps names unique).
+MD_RE = re.compile("|".join([
+    r"(?P<string1>^[ \t]*```[^\n]*\n[\s\S]*?(?:^[ \t]*```[ \t]*$|\Z))",   # ``` code block
+    r"(?P<comment1><!--[\s\S]*?(?:-->|\Z))",                             # <!-- comment -->
+    r"(?P<string2>`[^`\n]+`)",                                           # `inline code`
+    r"(?P<defname>^[ \t]{0,3}#{1,6}[ \t].*$)",                            # # Heading
+    r"(?P<comment2>^[ \t]{0,3}>.*$)",                                    # > quote
+    r"(?P<comment3>^[ \t]{0,3}(?:-[ \t]*){3,}$|^[ \t]{0,3}(?:\*[ \t]*){3,}$)",  # ---
+    r"(?P<number1>^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?)",       # - item, 1. item, - [ ]
+    r"(?P<builtin>!?\[[^\]\n]*\](?=\())",                               # [link text]
+    r"(?P<comment4>(?<=\])\([^)\n]*\))",                                # (https://...)
+    r"(?P<keyword>\*\*[^*\n]+\*\*|__[^_\n]+__)",                          # **bold**
+    r"(?P<decorator>(?<![*\w])\*[^*\s][^*\n]*\*(?!\*)|(?<!\w)_[^_\s][^_\n]*_(?!\w))",  # *italic*
+]), re.M)
+
+
+def md_tokens(src, start=0, end=None):
+    for m in MD_RE.finditer(src, start, len(src) if end is None else end):
+        kind = m.lastgroup
+        if kind:
+            s, e = m.span(kind)
+            if e > s:
+                yield kind.rstrip("0123456789"), s, e
+
 
 CSS_COMMENT_STRING = re.compile(r'(?P<comment>/\*[\s\S]*?(?:\*/|\Z))'
                                 r'|(?P<string>"(?:\\.|[^"\\\n])*"?|\'(?:\\.|[^\'\\\n])*\'?)')
@@ -368,6 +398,8 @@ def tokenize(lang, src, start=0, end=None):
         return css_tokens(src, start, end)
     if lang == "html":
         return html_tokens(src, start, end)
+    if lang == "markdown":
+        return md_tokens(src, start, end)
     return iter(())
 
 
@@ -620,6 +652,17 @@ def outline_items(lang, src):
                 lead = len(raw) - len(raw.lstrip())
                 items.append((piece[3], text[:60], _line_of(src, piece[1] + lead),
                               "class" if text.startswith("@") else "func"))
+    elif lang == "markdown":
+        in_code = False
+        for i, line in enumerate(src.split("\n"), 1):
+            if line.lstrip().startswith("```"):
+                in_code = not in_code
+                continue
+            m = None if in_code else re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$", line)
+            if m:
+                level = len(m.group(1))
+                items.append(((level - 1) * 4, m.group(2)[:60], i,
+                              "class" if level <= 2 else "func"))
     elif lang == "html":
         p = _HTMLOutline()
         try:
@@ -677,7 +720,8 @@ class ExtensionAPI:
 
     @property
     def language(self):
-        """The current tab's language: "python", "html", "css", "javascript", "json" or "text"."""
+        """The current tab's language: "python", "html", "css", "javascript", "json",
+        "markdown" or "text"."""
         return self._app.doc.lang
 
     def get_text(self):
@@ -745,7 +789,7 @@ class ExtensionAPI:
     def add_snippet(self, language, prefix, body, description=""):
         """Add a snippet: typing `prefix` then Tab inserts `body` (VS Code snippet syntax:
         $1, ${1:default}, $0). language: "python", "html", "css", "javascript", "json"
-        or "text"."""
+        "markdown" or "text"."""
         self._app.snippets.add(language, prefix, body, description)
 
     def add_toolbar_button(self, label, callback):
@@ -861,8 +905,21 @@ SKIP_NAMES = {"__pycache__", "node_modules", "venv"}
 
 # Runs the user's program. On an error it prints a clean traceback and writes
 # the stack frames (with their variables) to a JSON file for the Debugger.
+INPUT_SIGNAL = "\x1b]pyeditor-input\x07"   # the runner prints this when input() waits
+
 RUNNER = r'''
-import json, linecache, os, runpy, sys, traceback, types
+import builtins, json, linecache, os, runpy, sys, traceback, types
+
+def _input(prompt=""):
+    """input() that tells PyEditor it's waiting, so the Output panel can take the answer."""
+    sys.stdout.write(str(prompt) + "\x1b]pyeditor-input\x07")
+    sys.stdout.flush()
+    line = sys.stdin.readline()
+    if not line:
+        raise EOFError("no more input (the program was stopped)")
+    return line[:-1] if line.endswith("\n") else line
+
+builtins.input = _input
 _path = sys.argv[1]
 _report = os.environ.pop("PYEDITOR_REPORT", None)
 sys.argv = sys.argv[1:]
@@ -1189,7 +1246,9 @@ class PyEditor:
                          save=False)
 
         self.snippets = Snippets(self, os.path.join(CONFIG_DIR, "snippets"))
+        self.preview = LivePreview()
         self.build_ui()
+        self.course = CoursePanel(self, self.sidebar)   # after the Claude panel: it reads its notes
         self.bind_keys()
         self.ensure_user_dirs()
         self.build_templates_menu()
@@ -1277,6 +1336,15 @@ class PyEditor:
         m_edit.add_command(label="Toggle Comment", accelerator="Ctrl+/", command=self.toggle_comment)
         m_edit.add_command(label="Select All", accelerator="Ctrl+A", command=self.select_all)
         m_edit.add_command(label="Go to Line…", accelerator="Ctrl+G", command=self.go_to_line_dialog)
+        m_edit.add_separator()
+        m_edit.add_command(label="Format Document", accelerator="Ctrl+Shift+I",
+                           command=self.format_document)
+        self.format_on_save_var = tk.BooleanVar(value=self.config.get("format_on_save", False))
+        self.lint_var = tk.BooleanVar(value=self.config.get("lint", True))
+        m_edit.add_checkbutton(label="Format on Save", variable=self.format_on_save_var,
+                               command=self.set_format_on_save)
+        m_edit.add_checkbutton(label="Python Code Warnings (Ruff)", variable=self.lint_var,
+                               command=self.set_lint)
         m_edit.add_separator()
         m_edit.add_command(label="Insert Snippet…", accelerator="Ctrl+Space",
                            command=self.snippet_picker)
@@ -1476,7 +1544,7 @@ class PyEditor:
         bar.pack(side="top", fill="x")
         self.chrome += [self.bottom, bar]
         self.panel_tabs = {}
-        for key, title in (("output", "OUTPUT"), ("debugger", "DEBUGGER")):
+        for key, title in (("output", "OUTPUT"), ("debugger", "DEBUGGER"), ("git", "GIT")):
             holder = tk.Frame(bar)
             holder.pack(side="left", padx=(px(6), 0))
             lbl = tk.Label(holder, text=title, font=self.ui_small, padx=px(8), pady=px(4),
@@ -1492,6 +1560,8 @@ class PyEditor:
         self.panel_body = tk.Frame(self.bottom)
         self.panel_body.pack(fill="both", expand=True)
 
+        self.git = GitPanel(self, self.panel_body)
+
         # Output
         self.out_frame = tk.Frame(self.panel_body)
         self.output = tk.Text(self.out_frame, font=self.font, height=8, bd=0, padx=px(8), pady=px(6),
@@ -1502,6 +1572,11 @@ class PyEditor:
         self.output.pack(fill="both", expand=True)
         self.output.tag_configure("err")
         self.output.tag_configure("link", underline=True)
+        self.output.mark_set("out_end", "1.0")
+        self.output.mark_gravity("out_end", "left")
+        self._input_open = False
+        self.output.bind("<Key>", self._input_key)
+        self.output.bind("<<Paste>>", lambda e: self._input_paste())
         self.output.tag_bind("link", "<Button-1>", self.on_output_link)
         self.output.tag_bind("link", "<Enter>", lambda e: self.output.config(cursor="hand2"))
         self.output.tag_bind("link", "<Leave>", lambda e: self.output.config(cursor=""))
@@ -1577,9 +1652,12 @@ class PyEditor:
         if not self.config.get("show_panel", True):
             self.show_vars["show_panel"].set(True)
             self.toggle_view("show_panel", False)
-        for frame in (self.out_frame, self.dbg_frame):
+        frames = {"output": self.out_frame, "debugger": self.dbg_frame, "git": self.git.frame}
+        for frame in frames.values():
             frame.pack_forget()
-        (self.out_frame if key == "output" else self.dbg_frame).pack(fill="both", expand=True)
+        frames[key].pack(fill="both", expand=True)
+        if key == "git" and self.current_panel != "git":
+            self.git.refresh()
         self.current_panel = key
         self.style_panel_tabs()
 
@@ -1658,6 +1736,14 @@ class PyEditor:
         self.output.configure(bg=t["output_bg"], fg=t["output_fg"],
                               selectbackground=t["select"], insertbackground=t["cursor"])
         self.output.tag_configure("err", foreground=t["error"])
+        self.output.tag_configure("input", foreground=t["string"])
+        self.output.tag_configure("diff_add", foreground=t["string"])
+        self.output.tag_configure("diff_del", foreground=t["error"])
+        self.output.tag_configure("diff_hunk", foreground=t["defname"])
+        self.output.tag_configure("diff_meta", foreground=t["gutter_fg"])
+        self.git.apply_theme(t)
+        if getattr(self, "course", None):
+            self.course.apply_theme(t)
 
         s = self.style
         rowh = self.ui_font.metrics("linespace") + px(6)
@@ -2049,6 +2135,7 @@ class PyEditor:
             ("<Control-l>", lambda: self.toggle_view("show_claude")),
             ("<Control-g>", self.go_to_line_dialog),
             ("<Control-space>", self.snippet_picker),
+            ("<Control-I>", self.format_document),
             ("<Control-plus>", lambda: self.zoom(1)), ("<Control-equal>", lambda: self.zoom(1)),
             ("<Control-minus>", lambda: self.zoom(-1)),
             ("<F5>", self.run), ("<Shift-F5>", self.stop),
@@ -2305,6 +2392,127 @@ class PyEditor:
         self.highlight(doc)
         self.after_cursor_move()
 
+    # ----------------------------------------------------------- formatting
+    FORMAT_LANGS = ("python", "json", "html", "css", "javascript")
+
+    def current_theme(self):
+        return THEMES[self.theme_name]
+
+    def reload_from_disk(self, doc):
+        """Show the file's current contents (e.g. after Git pulled a newer version)."""
+        try:
+            with open(doc.path, encoding="utf-8") as f:
+                new = f.read()
+        except (OSError, UnicodeDecodeError):
+            return
+        t = doc.text
+        if t.get("1.0", "end-1c") == new:
+            return
+        pos = t.index("insert")
+        t.delete("1.0", "end")
+        t.insert("1.0", new)
+        t.mark_set("insert", pos)
+        t.edit_modified(False)
+        doc.schedule_highlight()
+        self.update_tab(doc)
+
+    def flash_status(self, text, seconds=4):
+        """Show a short message in the status bar that stays a few seconds."""
+        waiting = (getattr(self, "_input_open", False)
+                   and "waiting for you" in getattr(self, "_flash_text", "")
+                   and getattr(self, "_flash_until", 0) > time.monotonic())
+        if waiting and not text.startswith(("Sent:", "⌨")):
+            return   # "your program is waiting for you" matters more than other news
+        self._flash_text, self._flash_until = text, time.monotonic() + seconds
+        self.after_cursor_move()
+
+    def set_format_on_save(self):
+        self.config["format_on_save"] = self.format_on_save_var.get()
+        self.save_config()
+
+    def format_document(self, quiet=False):
+        """Tidy the current file. Python uses Ruff; JSON, HTML, CSS and JS are built in."""
+        doc = self.doc
+        if not doc:
+            return
+        if doc.lang not in self.FORMAT_LANGS:
+            if not quiet:
+                self.flash_status(f"Format Document doesn't work for "
+                                           f"{LANG_NAMES[doc.lang]} files.", 6)
+            return
+        t = doc.text
+        src = t.get("1.0", "end-1c")
+        try:
+            new = code_formatter.format_code(doc.lang, src, doc.path)
+        except code_formatter.NeedsRuff:
+            self.install_formatter(then=None if quiet else self.format_document)
+            return
+        except code_formatter.FormatError as ex:
+            if not quiet:
+                self.flash_status(f"Couldn't format: {ex}", 8)
+                self.show_panel("output")
+                self.write_output(f"Format Document: {ex}\n", "err")
+            return
+        if new == src:
+            if not quiet:
+                self.flash_status("✓ Already tidy: nothing to change.")
+            return
+        line, col = map(int, t.index("insert").split("."))
+        top = t.yview()[0]
+        auto = t.cget("autoseparators")
+        t.configure(autoseparators=False)
+        try:
+            t.edit_separator()
+            t.delete("1.0", "end-1c")
+            t.insert("1.0", new)
+            t.edit_separator()
+        finally:
+            t.configure(autoseparators=auto)
+        last = int(t.index("end-1c").split(".")[0])
+        t.mark_set("insert", f"{min(line, last)}.{col}")
+        t.yview_moveto(top)
+        doc.schedule_highlight()
+        self.after_cursor_move()
+        if not quiet:
+            self.flash_status("✓ Formatted. (Ctrl+Z undoes it.)")
+
+    def install_formatter(self, then=None, quiet=False):
+        """Download Ruff (Python formatting and warnings) into PyEditor's own folder, once."""
+        if getattr(self, "_installing_formatter", False) or \
+                (quiet and getattr(self, "_formatter_install_failed", False)):
+            return
+        self._installing_formatter = True
+        if not quiet:
+            self.show_panel("output")
+            self.write_output("Setting up the Python formatter (Ruff). This happens once and "
+                              "takes about 30 seconds…\n")
+        self.flash_status("Setting up Ruff (Python formatting and code warnings)…", 30)
+
+        def work():
+            ok, msg = code_formatter.install_ruff()
+            self._queue.put((done, (ok, msg)))
+
+        def done(ok, msg):
+            self._installing_formatter = False
+            if ok:
+                self.flash_status("✓ Ruff is ready: Python formatting and code warnings.")
+                if not quiet:
+                    self.write_output("✓ The Python formatter is ready.\n")
+                if then:
+                    then()
+                if self.doc and self.doc.lang == "python":
+                    self.check_syntax(self.doc)
+            elif quiet:
+                self._formatter_install_failed = True
+                self.flash_status("Ruff couldn't be installed, so code warnings are off. "
+                                  "Edit > Format Document tries again.", 8)
+            else:
+                self.write_output("✗ The Python formatter couldn't be installed:\n"
+                                  f"{msg}\nCheck your internet connection and try "
+                                  "Edit > Format Document again.\n", "err")
+                self.status.configure(text="The Python formatter couldn't be installed.")
+        threading.Thread(target=work, daemon=True).start()
+
     # ----------------------------------------------------------- snippets
     def set_snippets_tab(self):
         self.config["snippets_tab"] = self.snippets_tab_var.get()
@@ -2504,6 +2712,74 @@ class PyEditor:
         for w in caught:
             doc.problems.append({"kind": "warning", "line": w.lineno or 1,
                                  "message": f"{w.category.__name__}: {w.message}"})
+        if not any(p["kind"] == "error" for p in doc.problems) and \
+                self.config.get("lint", True):
+            self.start_lint(doc, src)
+
+    LINT_FRIENDLY = {
+        "F401": "{name} is imported but never used",
+        "F841": "{name} gets a value but is never used",
+        "F821": "{name} isn't defined: a typo, or used before it's created? "
+                "(this line will crash when it runs)",
+        "F811": "{name} is defined twice; the second one replaces the first",
+        "E711": "Compare to None with `is None` / `is not None`, not == or !=",
+        "E712": "No need to compare to True/False: write `if x:` or `if not x:`",
+        "E741": "Avoid single-letter names l, O and I (they look like 1 and 0)",
+        "F541": "This f-string has no {braces} in it, so the f does nothing",
+        "E722": "A bare `except:` hides every error, even typos; name the error, "
+                "like `except ValueError:`",
+    }
+
+    def start_lint(self, doc, src):
+        """Ruff's checks (unused names, typos that would crash, ...) in the background."""
+        ruff = code_formatter.find_ruff()
+        if not ruff:
+            if not code_formatter.IN_SNAP:
+                self.install_formatter(quiet=True)
+            return
+        path = doc.path
+
+        def work():
+            try:
+                r = subprocess.run(
+                    [ruff, "check", "--output-format", "json", "--exit-zero", "--no-cache",
+                     "--stdin-filename", os.path.basename(path or "untitled.py"), "-"],
+                    input=src, capture_output=True, text=True, timeout=20,
+                    cwd=os.path.dirname(path) if path else None)
+                items = json.loads(r.stdout or "[]")
+            except (OSError, subprocess.SubprocessError, ValueError):
+                return
+            found = []
+            for it in items:
+                code = it.get("code") or ""
+                msg = it.get("message") or ""
+                name = re.search(r"`([^`]+)`", msg)
+                friendly = self.LINT_FRIENDLY.get(code)
+                if friendly:
+                    msg = friendly.format(name=f"`{name.group(1)}`" if name else "This")
+                found.append({"kind": "warning", "line": (it.get("location") or {}).get("row", 1),
+                              "message": f"{msg} ({code})" if code else msg})
+            self._queue.put((self.finish_lint, (doc, src, found)))
+        threading.Thread(target=work, daemon=True).start()
+
+    def finish_lint(self, doc, src, found):
+        if doc not in self.docs or doc.text.get("1.0", "end-1c") != src:
+            return  # the code changed since; a newer check is coming
+        doc.problems = [p for p in doc.problems if not p.get("lint")] + \
+            [dict(p, lint=True) for p in found]
+        self.apply_marks(doc)
+        doc.minimap.redraw()
+        if doc is self.doc:
+            self.refresh_debugger()
+            self.after_cursor_move()
+
+    def set_lint(self):
+        self.config["lint"] = self.lint_var.get()
+        self.save_config()
+        if self.doc:
+            self.check_syntax(self.doc)
+            self.apply_marks(self.doc)
+            self.refresh_debugger()
 
     def start_node_check(self, doc, src):
         """Node's full syntax check runs in the background so typing never stalls."""
@@ -2545,7 +2821,9 @@ class PyEditor:
                 f"{LANG_NAMES[self.doc.lang]}")
         self.lang_var.set(self.doc.lang)
         hint = None
-        if not msg and self.config.get("snippets_tab", True):
+        if getattr(self, "_flash_until", 0) > time.monotonic():
+            hint = f"{info}    {self._flash_text}"
+        elif not msg and self.config.get("snippets_tab", True):
             found = self.snippets.match(t, self.doc.lang)
             if found:
                 hint = f"{info}    ⇥ Tab inserts: {found[1]}"
@@ -2891,6 +3169,8 @@ class PyEditor:
             self.switch_to(doc)
         if not doc.path:
             return self.save_as(doc)
+        if self.config.get("format_on_save", False) and doc is self.doc:
+            self.format_document(quiet=True)
         self.fire("before_save", doc.path)
         try:
             with open(doc.path, "w", encoding="utf-8") as f:
@@ -2902,6 +3182,9 @@ class PyEditor:
         self.update_tab(doc)
         self.update_title()
         self.fire("save", doc.path)
+        self.preview.file_saved(doc.path)
+        if self.current_panel == "git":
+            self.git.refresh()
         return True
 
     def save_as(self, doc=None):
@@ -3025,24 +3308,102 @@ class PyEditor:
                              parent=self.root)
 
     # ---------------------------------------------------------------- run
+    def _out_insert(self, s, tags):
+        """Insert program output before anything the user is typing as an answer."""
+        o = self.output
+        o.mark_set("out_tmp", "out_end")
+        o.mark_gravity("out_tmp", "right")
+        o.insert("out_end", s, tags)
+        o.mark_set("out_end", "out_tmp")
+
     def write_output(self, s, tag=None):
         self.output.configure(state="normal")
         if tag == "err":
             pos = 0
             for m in LINK_RE.finditer(s):
-                self.output.insert("end", s[pos:m.start()], ("err",))
-                self.output.insert("end", m.group(0), ("err", "link"))
+                self._out_insert(s[pos:m.start()], ("err",))
+                self._out_insert(m.group(0), ("err", "link"))
                 pos = m.end()
-            self.output.insert("end", s[pos:], ("err",))
+            self._out_insert(s[pos:], ("err",))
         else:
-            self.output.insert("end", s, tag)
+            self._out_insert(s, tag)
         self.output.see("end")
-        self.output.configure(state="disabled")
+        if not self._input_open:
+            self.output.configure(state="disabled")
 
     def clear_output(self):
         self.output.configure(state="normal")
         self.output.delete("1.0", "end")
-        self.output.configure(state="disabled")
+        self.output.mark_set("out_end", "1.0")
+        self.output.mark_gravity("out_end", "left")
+        if not self._input_open:
+            self.output.configure(state="disabled")
+
+    # ------------------------------------------------- typing answers into a program
+    def start_input(self):
+        """While a program runs, you can type into the Output panel; Enter sends the line."""
+        self._input_open = True
+        self.output.configure(state="normal")
+
+    def end_input(self):
+        self._input_open = False
+        if "waiting for you" in getattr(self, "_flash_text", ""):
+            self._flash_until = 0
+        self.output.tag_remove("input_waiting", "1.0", "end")
+        self.output.configure(state="disabled", cursor="")
+        if self.root.focus_get() is self.output and self.doc:
+            self.text.focus_set()
+
+    def wants_input(self):
+        """The program called input(): jump to the Output panel so you can answer."""
+        if not self.is_running():
+            return
+        self.show_panel("output")
+        o = self.output
+        o.configure(state="normal")
+        o.mark_set("insert", "end-1c")
+        o.see("end")
+        o.focus_set()
+        self.flash_status("⌨  Your program is waiting for you: type your answer "
+                          "in the Output panel and press Enter.", 3600)
+
+    def _input_key(self, e):
+        """Keys pressed in the Output panel: only the answer at the end can be edited."""
+        o = self.output
+        if not self._input_open:
+            return None   # read-only (copying with Ctrl+C still works)
+        ctrl = e.state & 0x4
+        if e.keysym in ("Return", "KP_Enter"):
+            answer = o.get("out_end", "end-1c")
+            o.tag_add("input", "out_end", "end-1c")
+            o.insert("end-1c", "\n")
+            o.mark_set("out_end", "end-1c")
+            o.see("end")
+            try:
+                self.proc.stdin.write((answer + "\n").encode("utf-8"))
+                self.proc.stdin.flush()
+            except (OSError, ValueError, AttributeError):
+                pass
+            self.flash_status("Sent: " + (answer if len(answer) < 60 else answer[:57] + "…"), 3)
+            return "break"
+        if ctrl and e.keysym.lower() in ("c", "a"):
+            return None
+        if e.keysym in ("BackSpace",):
+            if o.tag_ranges("sel") and o.compare("sel.first", ">=", "out_end"):
+                return None
+            if o.compare("insert", "<=", "out_end"):
+                return "break"
+            return None
+        if e.keysym in ("Left", "Right", "Up", "Down", "Home", "End", "Prior", "Next",
+                        "Shift_L", "Shift_R", "Control_L", "Control_R"):
+            return None
+        if e.char or e.keysym == "Delete" or (ctrl and e.keysym.lower() in ("v", "x")):
+            if o.compare("insert", "<", "out_end"):
+                o.tag_remove("sel", "1.0", "end")
+                o.mark_set("insert", "end-1c")
+            if e.keysym == "Delete" and o.compare("insert", ">=", "end-1c"):
+                return "break"
+        return None
 
     def on_output_link(self, e):
         idx = self.output.index(f"@{e.x},{e.y}")
@@ -3082,11 +3443,25 @@ class PyEditor:
                                 "Make one with File > New Website… or File > New from "
                                 "Template > Web Page.", parent=self.root)
             return
-        webbrowser.open(Path(page).as_uri())
         self.show_panel("output")
-        self.write_output(f"🌐 Opened {os.path.basename(page)} in your web browser. After "
-                          f"you change something, save and press F5 in the browser to "
-                          f"refresh.\n")
+        root = os.path.dirname(page)
+        if self.project_dir and os.path.realpath(page).startswith(
+                os.path.realpath(self.project_dir) + os.sep):
+            root = self.project_dir
+        try:
+            url = self.preview.url_for(page, root)
+        except OSError:
+            url = None
+        if url:
+            webbrowser.open(url)
+            self.write_output(f"🌐 Opened {os.path.basename(page)} in your web browser with "
+                              f"live preview: every time you save, the page reloads by "
+                              f"itself.\n   ({url})\n")
+        else:
+            webbrowser.open(Path(page).as_uri())
+            self.write_output(f"🌐 Opened {os.path.basename(page)} in your web browser. After "
+                              f"you change something, save and press F5 in the browser to "
+                              f"refresh.\n")
 
     def run(self):
         if self.proc and self.proc.poll() is None:
@@ -3131,7 +3506,7 @@ class PyEditor:
             self.proc = subprocess.Popen(
                 cmd,
                 cwd=os.path.dirname(doc.path), env=env, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, text=True, bufsize=1)
+                stderr=subprocess.PIPE, stdin=subprocess.PIPE, bufsize=0)
         except OSError as ex:
             self.write_output(f"Could not start Python: {ex}\n", "err")
             return
@@ -3139,15 +3514,42 @@ class PyEditor:
                  for s, tag in ((self.proc.stdout, None), (self.proc.stderr, "err"))]
         for p in pumps:
             p.start()
+        self.start_input()
         self.update_stop_buttons()
         threading.Thread(target=self._wait, args=(self.proc, pumps, self._report, lang),
                          daemon=True).start()
 
     def _pump(self, stream, tag):
-        for line in stream:
-            if tag == "err":
-                self._stderr_lines.append(line)
-            self._queue.put((self.write_output, (line, tag)))
+        """Pass the program's output to the panel as it arrives: in chunks, not lines,
+        so a prompt like "Name? " shows up before the program waits for the answer."""
+        import codecs
+        decoder = codecs.getincrementaldecoder("utf-8")("replace")
+        carry = ""
+        fd = stream.fileno()
+        while True:
+            try:
+                data = os.read(fd, 65536)
+            except OSError:
+                data = b""
+            text = carry + decoder.decode(data, final=not data)
+            carry = ""
+            if data and tag is None:
+                # hold back what might be the start of a split-up input signal
+                for n in range(len(INPUT_SIGNAL) - 1, 0, -1):
+                    if text.endswith(INPUT_SIGNAL[:n]):
+                        text, carry = text[:-n], text[-n:]
+                        break
+            if text:
+                if tag == "err":
+                    self._stderr_lines.append(text)
+                waiting = tag is None and INPUT_SIGNAL in text
+                if waiting:
+                    text = text.replace(INPUT_SIGNAL, "")
+                self._queue.put((self.write_output, (text, tag)))
+                if waiting:
+                    self._queue.put((self.wants_input, ()))
+            if not data:
+                break
 
     def _wait(self, proc, pumps, report, lang="python"):
         code = proc.wait()
@@ -3169,7 +3571,21 @@ class PyEditor:
                 pass
         self._queue.put((self.on_run_finished, (code, data)))
 
+    def _input_paste(self):
+        o = self.output
+        if not self._input_open:
+            return "break"
+        try:
+            clip = self.root.clipboard_get()
+        except tk.TclError:
+            return "break"
+        if o.compare("insert", "<", "out_end"):
+            o.mark_set("insert", "end-1c")
+        o.insert("insert", clip.split("\n")[0])
+        return "break"
+
     def on_run_finished(self, code, data):
+        self.end_input()
         took = time.monotonic() - getattr(self, "run_started", time.monotonic())
         took = f"{took:.2f} seconds" if took < 10 else f"{took:.0f} seconds"
         if getattr(self, "_stopped", False):
@@ -3200,6 +3616,10 @@ class PyEditor:
     def stop(self):
         if self.proc and self.proc.poll() is None:
             self._stopped = True
+            try:
+                self.proc.stdin.close()
+            except (OSError, AttributeError):
+                pass
             self.proc.terminate()
             proc = self.proc
             # a program that ignores the polite request gets stopped for real
@@ -3625,6 +4045,8 @@ class PyEditor:
             if job:
                 self.root.after_cancel(job)
         self.claude.shutdown()
+        self.course.shutdown()
+        self.preview.stop()
         self.root.destroy()
 
 

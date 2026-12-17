@@ -255,7 +255,7 @@ TEXT = {   # .txt and .md files, like your learning notes
 }
 
 BUILTIN = {"python": PYTHON, "html": HTML, "css": CSS, "javascript": JAVASCRIPT,
-           "json": JSON, "text": TEXT}
+           "json": JSON, "markdown": TEXT, "text": TEXT}
 LANGS = list(BUILTIN)
 
 USER_TEMPLATE = """{
@@ -274,7 +274,7 @@ USER_TEMPLATE = """{
 EXAMPLES = {"python": 'print(\\"Hello, ${1:world}!\\")', "javascript":
             'console.log(\\"Hello, ${1:world}!\\");', "html": "<p>Hello, ${1:world}!</p>",
             "css": "color: ${1:hotpink};", "json": '\\"${1:greeting}\\": \\"hello\\"',
-            "text": "Hello, ${1:world}!"}
+            "markdown": "Hello, **${1:world}**!", "text": "Hello, ${1:world}!"}
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
           "September", "October", "November", "December"]

@@ -19,14 +19,15 @@ update-desktop-database "$APPS" 2>/dev/null || true
 gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
 echo "PyEditor installed. Find it in your app menu, or type: pyeditor"
 
-# Claude panel: Anthropic's library plus keyring (which keeps API keys encrypted), in
+# Claude panel: Anthropic's library plus keyring (which keeps API keys encrypted), and
+# Ruff (Edit > Format Document for Python), in
 # PyEditor's own folder so nothing system-wide changes. PyEditor also does this itself
 # the first time you click "Sign in with Claude", so it's fine if this step fails.
 PYLIB="${XDG_DATA_HOME:-$HOME/.local/share}/pyeditor/pylib"
 if python3 -m pip --version >/dev/null 2>&1; then
     echo "Setting up the Claude panel (about a minute)..."
     python3 -m pip install --quiet --disable-pip-version-check --upgrade --target "$PYLIB" \
-        anthropic keyring \
+        anthropic keyring ruff \
         && echo "Claude panel ready." \
         || echo "Claude setup didn't finish. PyEditor will try again when you sign in."
 fi

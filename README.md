@@ -70,24 +70,28 @@ Behind the scenes, PyEditor keeps Anthropic's Python library and the sign-in too
 `~/.local/share/pyeditor/` (nothing system-wide changes).
 
 ## Languages
-PyEditor understands **Python, HTML, CSS, JavaScript and JSON** (picked from the file name;
+PyEditor understands **Python, HTML, CSS, JavaScript, JSON and Markdown** (picked from the file name;
 change it with View > Language). For each one you get color-coding, an Outline, and the
 Debugger listing mistakes as you type:
 
 | Language | Checks while you type | Run (F5) |
 |---|---|---|
-| Python | full syntax check + warnings | runs it; crashes show the line, stack and variables |
+| Python | full syntax check, plus Ruff's code warnings: unused variables and imports, misspelled names that would crash, and more | runs it; crashes show the line, stack and variables |
 | HTML | unclosed/mismatched tags, duplicate ids, plus the CSS/JS inside `<style>`/`<script>` | opens the page in your browser |
 | CSS | unbalanced braces, missing `;` | opens the site's index.html |
 | JavaScript | brackets and strings; full syntax check if Node.js is installed | runs it with Node.js (or opens the page if Node.js isn't installed) |
 | JSON | full check | — |
+| Markdown (`.md`) | color for headings, **bold**, *italic*, `code`, links, lists, checkboxes and quotes; the Outline lists the headings | — |
 
 HTML helpers: typing `<div>` adds `</div>`, Enter between tags opens a new indented line,
 and typing `</` finishes the closing tag. Ctrl+/ uses each language's own comment style.
 
 **Build a website:** File > New Website… makes a folder with `index.html`, `style.css` and
-`script.js` already linked together and opens it. Press F5 to see it in your browser; after
-a change, save and refresh the browser.
+`script.js` already linked together and opens it. Press F5 to see it in your browser.
+
+**Live preview:** Run opens web pages through a tiny web server inside PyEditor (only
+your own computer can reach it). Every time you save an HTML, CSS or JS file of that
+site, the browser reloads the page by itself.
 
 **Node.js** (free) lets PyEditor run and fully check JavaScript. PyEditor offers to install it
 the first time it starts (and from Run > Install Node.js), and `install.sh` asks too.
@@ -97,6 +101,58 @@ box, a size setting and a live preview of color-coded code. Fixed-width fonts ar
 they keep indentation lined up, but any font works. **Font > Choose Menu & Panel Font…**
 does the same for the menus, tabs, sidebar and panels. The quick-pick list under the Font
 menu has your fixed-width fonts.
+
+## The GIT tab
+The bottom panel's **GIT** tab works with the folder you have open (File > Open Folder…):
+
+- the branch, how many files changed, and commits waiting to be pushed or pulled
+- the list of changed files (double-click one to open it)
+- **Show Changes:** what changed since the last commit, line by line, in the Output panel
+  (green `+` added, red `-` removed); select a file first to see just that one
+- type a message and press **Enter** (or **✓ Commit All**) to commit everything
+- **⇣ Pull** and **⇡ Push** to sync with GitHub
+- **Start a Repository Here** for a folder that isn't a repository yet
+
+It's careful: Push never forces (if GitHub has commits you don't, it tells you to Pull
+first), and Pull only fast-forwards (if both sides changed, it stops and explains instead
+of merging). It uses your normal Git setup and SSH keys. Snap users: run
+`sudo snap connect pyeditor:ssh-keys` once so the snap can use your SSH key.
+
+## The COURSE sidebar
+If your learning notes (see the Claude panel) contain a course map, the sidebar shows a
+**COURSE** section: each unit's lessons and projects with ✓ done, ▶ where you are and ○ to
+come, plus how many you've finished. **Double-click** a lesson and Claude starts it (or
+continues, or reviews it if it's done); **▶** continues where you left off; **✎** opens the
+notes. It updates by itself when the notes change. A course map looks like this:
+
+```markdown
+### Unit 1: First steps
+- 1.1 Your first script: print() and comments
+- 1.2 Variables and types
+- **Warm-up project: Tip Calculator.**
+```
+
+and the progress notes below it say where you are ("Next: Lesson 1.3", "Finished Lesson 1.2").
+
+## Programs that ask questions (`input()`)
+When your program calls `input()`, PyEditor jumps to the Output panel and the status bar
+says your program is waiting. Type your answer right there and press **Enter**: it goes to
+the program, which carries on. Your answers show in a different color. You can answer as
+many questions as the program asks; Stop (Shift+F5) ends it even while it's waiting.
+
+## Format Document
+**Edit > Format Document** (Ctrl+Shift+I) tidies the current file. **Ctrl+Z** undoes it.
+
+- **Python:** uses [Ruff](https://docs.astral.sh/ruff/), the same style as the popular
+  Black formatter (spacing, line breaks, blank lines between functions). Ruff is installed
+  for you: `install.sh` sets it up, the snap includes it, and otherwise PyEditor downloads
+  it into its own folder the first time you format a Python file (no admin password).
+  If the code has a syntax error, it tells you which line to fix first.
+- **JSON:** re-laid out with 4-space indents, keeping the order of keys.
+- **HTML, CSS and JavaScript:** fixes indentation and removes spaces at line ends. It
+  never moves code onto other lines, so it can't break anything.
+
+Turn on **Edit > Format on Save** to tidy every time you save.
 
 ## Snippets
 Type a short word and press **Tab** to get a block of ready-made code. For example
@@ -144,6 +200,7 @@ Edit > **Tab Expands Snippets**.
 | Ctrl+/ | Comment / uncomment lines |
 | Tab / Shift+Tab | Indent / unindent (works on several lines); after a snippet word, inserts the snippet |
 | Ctrl+Space | Insert Snippet (searchable list) |
+| Ctrl+Shift+I | Format Document |
 | Ctrl+T | Switch light/dark theme |
 | Ctrl++ / Ctrl+- | Bigger / smaller text |
 
@@ -165,6 +222,10 @@ pyeditor.py                 the app
 claude_panel.py             the Claude chat panel (sign-in, chat, code insert)
 filechooser.py              file chooser windows (Ubuntu's, with New Folder)
 snippets.py                 Tab snippets: the built-in library and the engine
+formatter.py                Format Document (Ruff for Python, built-in for the rest)
+livepreview.py              the local web server that reloads pages when you save
+gitpanel.py                 the GIT tab
+coursepanel.py              the COURSE section of the sidebar
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained

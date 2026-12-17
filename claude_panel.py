@@ -86,8 +86,16 @@ output. It shows the file as it was when they sent that message. Refer to line n
 helpful. A message without the block means the file hasn't changed since the last one.
 
 PyEditor basics you can point to: F5 runs the file, Shift+F5 stops it; the Output panel shows \
-what the program prints; the Debugger panel lists errors with the line, stack and variables; \
-Ctrl+/ comments lines; Tab/Shift+Tab indent; File > New Website makes an HTML/CSS/JS starter.
+what the program prints, and when a program calls input() the person types the answer \
+right there in the Output panel and presses Enter; the Debugger panel lists errors with the \
+line, stack and variables; Ctrl+/ comments lines; Tab/Shift+Tab indent; typing a snippet \
+word like for, def, if or main and pressing Tab inserts a template (Ctrl+Space lists them); \
+Edit > Format Document (Ctrl+Shift+I) tidies the code; Ruff code warnings (unused or \
+misspelled names) appear in the Debugger as they type; File > New Website makes an \
+HTML/CSS/JS starter, and Run opens web pages with live preview (the browser reloads on \
+every save); the GIT tab in the bottom panel shows changed files, Show Changes (a diff), \
+commit, pull and push; the COURSE section of the sidebar lists the lessons in their notes \
+with ✓ / ▶ marks.
 
 The person may keep learning notes, given below in <learning_notes>: what they've learned, \
 find tricky and want to learn next. Use them to pitch explanations at their level and build \

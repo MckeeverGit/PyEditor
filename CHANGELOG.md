@@ -6,6 +6,32 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 ## [Unreleased]
 
 ### Added
+- **Python code warnings** from Ruff while you type: unused imports and variables, names
+  that aren't defined (typos that would crash), and more, in plain words, in the gutter and
+  the Debugger. Edit > Python Code Warnings (Ruff) turns them off. Ruff installs itself
+  quietly the first time it's needed.
+- **Live preview for web pages:** Run opens pages through a small local web server (this
+  computer only) and the page reloads by itself whenever you save one of the site's files.
+  New file `livepreview.py`.
+- **GIT tab** in the bottom panel: branch and status, changed files, Show Changes (a
+  colored line-by-line diff), commit, pull (fast-forward only) and push (never forced), and
+  "Start a Repository Here". The snap bundles git and ssh and asks for the `ssh-keys`
+  permission. New file `gitpanel.py`.
+- **COURSE sidebar section:** reads the course map and progress in your learning notes
+  and shows units, lessons and projects as done / current / to come; double-click one and
+  Claude starts it. New file `coursepanel.py`.
+- **Markdown** is its own language now (`.md`, `.markdown`): colors for headings, bold,
+  italic, code, links, lists, checkboxes, quotes and comments; headings in the Outline;
+  Ctrl+/ comments with `<!-- -->`; the notes snippets work in it.
+- **Programs can ask questions:** when a program calls `input()`, PyEditor jumps to the
+  Output panel; type the answer there and press Enter. Prompts like "Name? " appear before
+  the program waits (output now arrives as it's printed, not line by line), answers are
+  shown in color, and Stop works while a program is waiting.
+- **Format Document** (Edit menu, Ctrl+Shift+I) and **Format on Save**: Python is
+  formatted with Ruff, which install.sh installs, the snap bundles, and PyEditor otherwise
+  downloads into its own folder on first use; JSON is re-laid out; HTML, CSS and
+  JavaScript get their indentation fixed. One Ctrl+Z undoes it. New file `formatter.py`.
+- Status-bar messages such as "✓ Formatted" now stay visible for a few seconds.
 - This changelog.
 - **Saved chats** in the Claude panel: conversations are saved as you go, your last chat
   is back when you reopen PyEditor, and **☰** (or ⚙ > Past Chats) reopens older ones.

@@ -40,7 +40,7 @@ That adds **Extensions > (your extension) > UPPERCASE Selection**, with the shor
 | `editor.current_line()` | Returns the text of the cursor's line |
 | `editor.cursor()` | Returns `(line, column)`, both starting at 1 |
 | `editor.set_cursor(line, column=1)` | Moves the cursor |
-| `editor.language` | The current tab's language: `"python"`, `"html"`, `"css"`, `"javascript"`, `"json"` or `"text"` |
+| `editor.language` | The current tab's language: `"python"`, `"html"`, `"css"`, `"javascript"`, `"json"`, `"markdown"` or `"text"` |
 | `editor.path` | The open file's full path, or `None` if it hasn't been saved yet |
 
 ### Talking to the user
