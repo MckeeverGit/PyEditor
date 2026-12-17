@@ -15,7 +15,7 @@ While not necessarily bad in any respect, they just didn't offer the features th
 beginner like myself. So, with the help of ClaudeAI, I created PyEditor. For now, vibe-coding is the only skill I have available, but it's my hope
 that in the future, as I build my skillset, I can edit or update this with my own code. 
 
-I am also making this FOSS for the community to enjoy and build on with the hopes that they can make it better. This will be distributed under the GNU Open license to serve that purpose. 
+I am also making this FOSS for the community to enjoy and build on with the hopes that they can make it better. It is distributed under the [GNU General Public License v3](LICENSE) to serve that purpose. 
 
 <H2>Features</H2>
 
