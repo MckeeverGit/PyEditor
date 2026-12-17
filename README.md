@@ -242,6 +242,52 @@ These work in Python files, offline, and are in **Edit > Python Code**.
   those files are changed in tabs, not saved, so you can check them.
 - One Ctrl+Z undoes the rename in each file.
 
+## Insert menu
+Common pieces of code, ready to fill in: **Insert** in the menu bar, **right-click** in the
+editor, or **Ctrl+I** (opens it at the cursor).
+- Python: print, input, functions, if/else, loops, lists and dictionaries, classes,
+  try/except, reading and writing files, imports, `main()` and more.
+- Other languages list their own snippets.
+- The highlighted part is a placeholder: type over it, then press **Tab** for the next one.
+
+When you choose a function from the suggestion list, its brackets and the values it needs
+are filled in the same way: `area(radius)` with `radius` ready to type over.
+
+## Step-through debugger
+Watch your Python program run one line at a time (Linux and macOS for now).
+
+- **Breakpoints:** click beside a line number, or press **F9**. A red ● marks the line;
+  the program will pause there. Breakpoints move with their line as you edit.
+- Press **F5** to run: with breakpoints, the program pauses at the first one it reaches. Or
+  press **F11** to pause at the very first line.
+- While it's paused, a **➜** marks the line about to run, and the **DEBUGGER** tab shows:
+  - where you are, and which functions called it (click one to see its variables)
+  - every variable and its value; open lists, dictionaries and objects to see inside
+  - an **Evaluate** box: type an expression, like `total * 2`, to work it out right there
+- Then: **F10** runs the next line (Step Over), **F11** goes into a function call (Step
+  Into), **Shift+F11** finishes the current function (Step Out), **F5** carries on to the
+  next breakpoint, and **Shift+F5** stops.
+- Stepping only goes into your own files, not into Python's or installed packages' code.
+
+## Tests, problems and commands
+**TESTS tab** (Run > Run All Tests, or **Ctrl+Shift+T**)
+- Runs your project's tests with pytest if it's installed, otherwise Python's built-in
+  unittest (files named `test_something.py`).
+- ✓ / ✗ for each test, with the reason it failed. Double-click a failed test to open the
+  line that failed. **Run Failed** runs just those again; **Stop** ends a stuck run.
+
+**PROBLEMS tab** (View > Problems in the Whole Project)
+- Checks every Python file in the project, not just the open one: ✖ errors that would
+  crash the program, ▲ warnings. Double-click to open the line. It checks again whenever
+  you save.
+
+**Command Palette** (**Ctrl+Shift+P**)
+- Every menu command in one list: type part of its name and press Enter.
+
+**One window**
+- Opening a file from your file manager while PyEditor is open adds it as a tab in that
+  window. To get a separate window anyway: `pyeditor --new-window file.py`.
+
 **Open Recent, Auto Save and crash recovery**
 - File > **Open Recent** lists your last files and folders.
 - File > **Auto Save** saves files a moment after you stop typing (untitled files wait for
@@ -458,6 +504,12 @@ Edit > **Tab Expands Snippets**.
 | Ctrl+K | Help for the name at the cursor |
 | F12 or Ctrl+Click / Alt+Left | Go to Definition / go back |
 | F2 | Rename Symbol |
+| F9 | Set or remove a breakpoint |
+| Ctrl+I / right-click | Insert common code (print, function, loop…) |
+| Ctrl+Shift+P | Command Palette |
+| Ctrl+Shift+T | Run all tests |
+| F11 | Step through from the start (Python) |
+| F10 / F11 / Shift+F11 | While paused: step over / into / out (F5 continues) |
 
 ## Your files
 Everything you can customize lives in `~/.config/pyeditor/`:
@@ -490,6 +542,13 @@ multicursor.py              multiple cursors
 recovery.py                 crash recovery (backup copies of unsaved work)
 pyintel.py                  Python code understanding: suggestions, help, definitions, rename
 intelui.py                  the suggestion list, help pop-up, Go to Definition and Rename
+debugpanel.py               the step-through debugger (breakpoints, controls, variables)
+dbgchild.py                 the debugger's half that runs inside your program
+insertmenu.py               the Insert menu and the right-click Insert menu
+palette.py                  the Command Palette
+testpanel.py                the TESTS tab
+problemspanel.py            the PROBLEMS tab
+singleinstance.py           one window: files you open become tabs in it
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained
@@ -560,6 +619,13 @@ things until Tk adds that. If something doesn't work for you, please
   project folder and Python environment settings. The few standard modules that do
   something when imported are never imported. Rename never saves files for you, and
   never follows links out of your project.
+- **The debugger** talks to your program through two private pipes that only PyEditor and
+  that program have; it opens no network port. Keys and passwords in variable values are
+  hidden on screen.
+- **One window:** a second launch hands its files to the open PyEditor through a socket
+  file in a folder only your account can open; on Linux it also checks the sender is
+  your own account. Only file paths are accepted.
+- **Tests** run your project's code, so they only run when you ask.
 - **Extensions** are programs with the same access as you. PyEditor asks before running a
   new one, and again whenever one changes. Only allow extensions you trust.
 - **Downloaded libraries** (the Claude library and Ruff) are pinned to exact versions and

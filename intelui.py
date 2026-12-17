@@ -57,6 +57,45 @@ def _inside_string_or_comment(line_before):
     return quote is not None
 
 
+def takes_arguments(item):
+    """True if a function/class's signature (its .detail) lists any parameters."""
+    m = re.match(r"\s*[\w.]+\((.*)\)", item.detail or "", re.S)
+    if not m:
+        return True                # unknown: leave the cursor inside, it's harmless
+    params = [p.strip() for p in m.group(1).split(",")]
+    params = [p for p in params if p and p not in ("self", "cls", "/", "*")]
+    return bool(params)
+
+
+def required_params(item):
+    """The parameters you must give, from a signature like `area(radius, scale=1)`:
+    ["radius"]. Leaves out ones with defaults, *args, **kwargs, self and cls."""
+    m = re.match(r"\s*[\w.]+\((.*)\)", item.detail or "", re.S)
+    if not m:
+        return []
+    out, depth, cur = [], 0, ""
+    for ch in m.group(1) + ",":            # split on commas outside brackets
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    names = []
+    for p in out:
+        if not p or p in ("/", "*") or p.startswith("*") or "=" in p:
+            if p == "*":
+                break                          # what follows is keyword-only, optional or not
+            continue
+        name = p.split(":")[0].strip()
+        if re.fullmatch(r"[A-Za-z_]\w*", name) and name not in ("self", "cls"):
+            names.append(name)
+    return names[:8]
+
+
 class Worker:
     """One background thread that always works on the newest request only."""
 
@@ -410,14 +449,53 @@ class CodeIntel:
         prefix = self.current_prefix()
         # also replace the rest of a word the cursor is in the middle of
         after = re.match(r"\w*", t.get("insert", "insert lineend")).group()
+        line_before = t.get("insert linestart", f"insert-{len(prefix)}c")
         self.hide()
         t.edit_separator()
         t.delete(f"insert-{len(prefix)}c", f"insert+{len(after)}c")
         t.insert("insert", it.name)
+        app = self.app
+        doc = getattr(self, "doc", None) or app.doc
+        snip = None
+        if app.config.get("snippets_tab", True) and not after:
+            snip = app.snippets.match(t, doc.lang if doc else "python")
+        if snip and snip[0] == it.name:
+            # a word with a snippet (for, def, class, ...): expand it, as Tab would
+            app.snippets.insert(t, snip[2], replace_chars=len(it.name),
+                                path=doc.path if doc else None)
+        elif self.wants_brackets(it, line_before, t.get("insert")):
+            params = required_params(it)
+            if params:
+                # the parameters to fill in, as placeholders: type over each, Tab to the next
+                body = it.name + "(" + ", ".join(
+                    f"${{{n}:{p}}}" for n, p in enumerate(params, 1)) + ")$0"
+                app.snippets.insert(t, body, replace_chars=len(it.name),
+                                    path=doc.path if doc else None)
+            else:
+                t.insert("insert", "()")
+                if takes_arguments(it):
+                    t.mark_set("insert", "insert-1c")   # type the arguments next
         t.edit_separator()
         t.see("insert")
         t.focus_set()
-        self.app.after_cursor_move()
+        app.after_cursor_move()
+
+    @staticmethod
+    def wants_brackets(it, line_before, next_char):
+        """Functions, methods and classes get () when chosen, except where they're named
+        rather than called."""
+        if it.kind not in ("function", "method", "class") or next_char == "(":
+            return False
+        b = line_before
+        if re.match(r"\s*(import|from)\b", b) or b.rstrip().endswith("@") or \
+                b.endswith(("@", ".@")):
+            return False
+        if it.kind == "class" and (
+                re.match(r"\s*(except|class)\b", b) or re.search(r"(:|->)\s*$", b)
+                or re.search(r"\b(isinstance|issubclass)\(", b)
+                or re.search(r"\[\s*$|,\s*$", b) and re.search(r"[:\[]", b)):
+            return False
+        return True
 
     def hide(self):
         if self._job:

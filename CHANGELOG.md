@@ -21,6 +21,17 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Go to Definition (F12 or Ctrl+Click) and Go Back (Alt+Left).
 - Rename Symbol (F2): renames a name everywhere it's used, across project files, with a
   preview and one undo step per file.
+- Insert menu (menu bar, right-click, Ctrl+I): common Python code like print, functions,
+  if/else, loops, classes, try/except and files, with placeholders to type over.
+- Choosing a function from the suggestions fills in its brackets and required parameters.
+- Command Palette (Ctrl+Shift+P), the TESTS tab (pytest or unittest, Ctrl+Shift+T), and
+  the PROBLEMS tab (Ruff checks for the whole project).
+- One window: files opened from the file manager become tabs in the open PyEditor.
+- A right-click menu in the editor.
+- Step-through debugger for Python (Linux and macOS): breakpoints (F9 or click the gutter),
+  F5 pauses at them, F11 steps from the start; while paused F10/F11/Shift+F11 step over,
+  into and out. The DEBUGGER tab shows the call stack, expandable variables and an
+  Evaluate box. F10 still opens the menus when nothing is paused.
 - Markdown Preview (F5 or Ctrl+Shift+V in a .md file, or View > Markdown Preview):
   - Shows the formatted page beside the editor. It updates as you type and scrolls along
     with the editor.

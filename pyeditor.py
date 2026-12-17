@@ -63,6 +63,12 @@ import folding as folding_mod  # noqa: E402  (code folding)
 import multicursor  # noqa: E402  (multiple cursors)
 import recovery  # noqa: E402  (crash recovery)
 import intelui  # noqa: E402  (Python autocomplete, help, Go to Definition, Rename)
+import debugpanel  # noqa: E402  (step-through debugger)
+import palette  # noqa: E402  (the Command Palette)
+import testpanel  # noqa: E402  (the TESTS tab)
+import problemspanel  # noqa: E402  (the PROBLEMS tab)
+import singleinstance  # noqa: E402  (one window: files open as tabs in it)
+import insertmenu  # noqa: E402  (Insert menu, right-click menu)
 from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
 from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
@@ -951,7 +957,7 @@ SKIP_NAMES = {"__pycache__", "node_modules", "venv"}
 INPUT_SIGNAL = "\x1b]pyeditor-input\x07"   # the runner prints this when input() waits
 
 RUNNER = r'''
-import builtins, json, linecache, os, runpy, sys, traceback, types
+import bdb, builtins, json, linecache, os, runpy, sys, traceback, types
 
 def _input(prompt=""):
     """input() that tells PyEditor it's waiting, so the Output panel can take the answer."""
@@ -965,11 +971,17 @@ def _input(prompt=""):
 builtins.input = _input
 _path = sys.argv[1]
 _report = os.environ.pop("PYEDITOR_REPORT", None)
+_debug = os.environ.pop("PYEDITOR_DEBUG", None)
+_appdir = os.environ.pop("PYEDITOR_APPDIR", None)
 sys.argv = sys.argv[1:]
 sys.path[0] = os.path.dirname(os.path.abspath(_path))
 
+_SKIP = {"<string>", runpy.__file__, bdb.__file__}
+if _appdir:
+    _SKIP.add(os.path.join(_appdir, "dbgchild.py"))
+
 def _skip(name):
-    return name in ("<string>", runpy.__file__) or name.startswith("<frozen runpy")
+    return name in _SKIP or name.startswith("<frozen runpy")
 
 def _show(value):
     try:
@@ -981,7 +993,13 @@ def _show(value):
 _HIDE = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type)
 
 try:
-    runpy.run_path(_path, run_name="__main__")
+    if _debug and _appdir:
+        sys.path.insert(0, _appdir)
+        import dbgchild as _pyeditor_dbg
+        del sys.path[0]
+        _pyeditor_dbg.run(os.path.abspath(_path), _debug)
+    else:
+        runpy.run_path(_path, run_name="__main__")
 except SystemExit:
     raise
 except BaseException as exc:
@@ -1067,6 +1085,9 @@ class LineNumbers(tk.Canvas):
         self.arrow_x = width - px(12)
         cur = int(t.index("insert").split(".")[0])
         errors, warnings_ = self.doc.error_lines, self.doc.warning_lines
+        app = self.doc.app
+        bps = set(app.debug.bps.lines(self.doc)) if hasattr(app, "debug") else set()
+        paused = getattr(self.doc, "debug_line", None)
         i = t.index("@0,0")
         first = int(i.split(".")[0])
         if last <= 3000:
@@ -1084,6 +1105,16 @@ class LineNumbers(tk.Canvas):
             if mark:
                 color = mark
                 self.create_rectangle(0, d[1], px(4), d[1] + d[3], fill=mark, width=0)
+            if n == paused:
+                # where the debugger is paused: an arrow (a shape, not only a color)
+                self.create_text(px(13), d[1] + d[3] // 2, anchor="center", text="➜",
+                                 fill=self.cur, font=small)
+            elif n in bps:
+                r = max(3, min(d[3] // 2 - 2, px(6)))
+                cy = d[1] + d[3] // 2
+                self.create_oval(px(13) - r, cy - r, px(13) + r, cy + r, fill=self.err,
+                                 outline=self.err)
+            elif mark:
                 # a shape too, so errors and warnings don't rely on color alone
                 self.create_text(px(13), d[1] + d[3] // 2, anchor="center",
                                  text="✖" if n in errors else "▲", fill=mark, font=small)
@@ -1101,11 +1132,14 @@ class LineNumbers(tk.Canvas):
             i = nxt
 
     def on_click(self, e):
-        """Click a ▾/▸ arrow to fold or unfold that block."""
-        if e.x < getattr(self, "arrow_x", 0) - px(10):
-            return
+        """Click a ▾/▸ arrow to fold or unfold that block; click by a line number to set or
+        remove a breakpoint (Python files)."""
         t = self.t
         n = int(t.index(f"@0,{e.y}").split(".")[0])
+        if e.x < getattr(self, "arrow_x", 0) - px(10):
+            if self.doc.lang == "python":
+                self.doc.app.debug.bps.toggle(self.doc, n)
+            return
         self.doc.app.folding.toggle(t, n)
 
 
@@ -1444,6 +1478,8 @@ class PyEditor:
         self._active_view = None          # the split view's text, while it has the focus
         multicursor.MultiCursor.install(self.root)
         self.intel = intelui.CodeIntel(self)
+        self.debug = debugpanel.Debug(self)
+        self.palette = palette.CommandPalette(self)
         if "read_aloud" not in self.config:        # first run: on if a screen reader is on
             self.config["read_aloud"] = a11y.screen_reader_running() and self.speaker.available()
         self.read_aloud_var = tk.BooleanVar(value=bool(self.config.get("read_aloud")))
@@ -1632,6 +1668,14 @@ class PyEditor:
         m_edit.add_checkbutton(label="Tab Expands Snippets", variable=self.snippets_tab_var,
                                command=self.set_snippets_tab)
         menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Edit" + MENU_PAD, menu=m_edit)
+        m_ins = tk.Menu(menubar, tearoff=0, postcommand=lambda: insertmenu.fill(m_ins, self))
+        self.m_ins = m_ins
+        insertmenu.fill(m_ins, self)
+        menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Insert" + MENU_PAD,
+                            menu=m_ins)
+        # right-click menu in the editor, and the menu Ctrl+I opens at the cursor
+        self.m_popins = tk.Menu(self.root, tearoff=0)
+        self.m_context = tk.Menu(self.root, tearoff=0)
 
         m_view = tk.Menu(menubar, tearoff=0)
         self.show_vars = {k: tk.BooleanVar(value=self.config.get(k, True))
@@ -1656,6 +1700,10 @@ class PyEditor:
         m_view.add_cascade(label="Language", menu=m_lang)
         m_view.add_separator()
         m_view.add_command(label="Show Debugger", command=lambda: self.show_panel("debugger"))
+        m_view.add_command(label="Problems in the Whole Project",
+                           command=lambda: (self.show_panel("problems"), self.problems.check()))
+        m_view.add_command(label="Command Palette…", accelerator="Ctrl+Shift+P",
+                           command=lambda: self.palette.open())
         m_view.add_command(label="Show Output", command=lambda: self.show_panel("output"))
         m_view.add_separator()
         m_view.add_command(label="Split Editor", accelerator="Ctrl+\\", command=self.toggle_split)
@@ -1713,6 +1761,27 @@ class PyEditor:
         m_run.add_command(label="Run Current File", accelerator="F5", command=self.run)
         m_run.add_command(label="Stop", accelerator="Shift+F5", command=self.stop)
         m_run.add_separator()
+        m_run.add_command(label="Run All Tests", accelerator="Ctrl+Shift+T",
+                          command=self.run_tests)
+        m_run.add_command(label="Run Tests in This File",
+                          command=lambda: (self.show_panel("tests"), self.tests.run_file()))
+        m_run.add_command(label="Run Failed Tests",
+                          command=lambda: (self.show_panel("tests"), self.tests.run_failed()))
+        m_run.add_separator()
+        m_run.add_command(label="Toggle Breakpoint", accelerator="F9",
+                          command=self.toggle_breakpoint)
+        m_run.add_command(label="Remove All Breakpoints",
+                          command=lambda: self.debug.bps.clear_all())
+        m_run.add_command(label="Step Through from the Start", accelerator="F11",
+                          command=lambda: self.debug_step("into"))
+        m_run.add_command(label="Continue", accelerator="F5", command=self.run)
+        m_run.add_command(label="Step Over", accelerator="F10",
+                          command=lambda: self.debug_step("over"))
+        m_run.add_command(label="Step Into", accelerator="F11",
+                          command=lambda: self.debug_step("into"))
+        m_run.add_command(label="Step Out", accelerator="Shift+F11",
+                          command=lambda: self.debug_step("out"))
+        m_run.add_separator()
         m_run.add_command(label="Terminal", accelerator="Ctrl+`", command=self.toggle_terminal)
         m_run.add_command(label="New Terminal (Restart the Shell)",
                           command=lambda: (self.show_panel("terminal"), self.terminal.restart()))
@@ -1726,7 +1795,7 @@ class PyEditor:
         menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Run" + MENU_PAD, menu=m_run)
         self.root.config(menu=menubar)
         self.menus = [menubar, m_file, self.m_tmpl, self.m_recent, m_edit, self.m_fold,
-                      self.m_cur, self.m_py, m_view, self.m_acc, m_lang, m_theme, m_font,
+                      self.m_cur, self.m_py, self.m_ins, self.m_popins, self.m_context, m_view, self.m_acc, m_lang, m_theme, m_font,
                       m_ext, m_run]
 
         self.chrome = []        # frames/labels painted in the gutter color
@@ -1861,7 +1930,8 @@ class PyEditor:
         self.chrome += [self.bottom, bar]
         self.panel_tabs = {}
         for key, title in (("output", "OUTPUT"), ("debugger", "DEBUGGER"), ("git", "GIT"),
-                           ("terminal", "TERMINAL"), ("search", "SEARCH")):
+                           ("terminal", "TERMINAL"), ("search", "SEARCH"),
+                           ("tests", "TESTS"), ("problems", "PROBLEMS")):
             holder = tk.Frame(bar)
             holder.pack(side="left", padx=(px(6), 0))
             lbl = tk.Label(holder, text=title, font=self.ui_small, padx=px(8), pady=px(4),
@@ -1880,6 +1950,8 @@ class PyEditor:
         self.git = GitPanel(self, self.panel_body)
         self.terminal = TerminalPanel(self, self.panel_body)
         self.search = findreplace.SearchPanel(self, self.panel_body)
+        self.tests = testpanel.TestPanel(self, self.panel_body)
+        self.problems = problemspanel.ProblemsPanel(self, self.panel_body)
 
         # Output
         self.out_frame = tk.Frame(self.panel_body)
@@ -1925,6 +1997,7 @@ class PyEditor:
         self.vars_tv.configure(yscrollcommand=vsb.set)
         vsb.pack(side="right", fill="y")
         self.vars_tv.pack(fill="both", expand=True)
+        self.debug.build(left, right)
         self.dbg_frame.add(left, stretch="always", minsize=px(250))
         self.dbg_frame.add(right, width=px(360), minsize=px(150))
         self.chrome += [self.panel_body, self.out_frame, left, right]
@@ -1972,12 +2045,15 @@ class PyEditor:
             self.show_vars["show_panel"].set(True)
             self.toggle_view("show_panel", False)
         frames = {"output": self.out_frame, "debugger": self.dbg_frame, "git": self.git.frame,
-                  "terminal": self.terminal.frame, "search": self.search.frame}
+                  "terminal": self.terminal.frame, "search": self.search.frame,
+                  "tests": self.tests.frame, "problems": self.problems.frame}
         for frame in frames.values():
             frame.pack_forget()
         frames[key].pack(fill="both", expand=True)
         if key == "git" and self.current_panel != "git":
             self.git.refresh()
+        if key == "problems" and not self.problems.checked:
+            self.problems.check()
         if key == "terminal":
             self.terminal.start()
             self.terminal.text.focus_set()
@@ -2068,9 +2144,7 @@ class PyEditor:
         self.update_stop_buttons()
         self.theme_btn.configure(text="☀ Light" if t["mode"] == "dark" else "☾ Dark")
         for m in self.menus:
-            m.configure(bg=t["gutter_bg"], fg=t["fg"], activebackground=t["select"],
-                        activeforeground=t["fg"], selectcolor=t["fg"],
-                        disabledforeground=t["gutter_fg"], bd=0)
+            self.style_menu(m, t)
         self.output.configure(bg=t["output_bg"], fg=t["output_fg"],
                               selectbackground=t["select"], insertbackground=t["cursor"])
         self.output.tag_configure("err", foreground=t["error"])
@@ -2086,8 +2160,11 @@ class PyEditor:
         self._theme_cache = t
         self.findbar.apply_theme(t)
         self.search.apply_theme(t)
+        self.tests.apply_theme(t)
+        self.problems.apply_theme(t)
         self.split.apply_theme(t)
         self.intel.apply_theme(t)
+        self.debug.apply_theme(t)
         if getattr(self, "course", None):
             self.course.apply_theme(t)
         self.refresh_keyboard_access()
@@ -2146,6 +2223,7 @@ class PyEditor:
         text.tag_configure("warning_line",
                            background=blend(self.root, t["bg"], t["decorator"], 0.14))
         text.tag_configure("flash", background=t["select"])
+        text.tag_configure("debug_line", background=blend(self.root, t["bg"], t["string"], 0.25))
         text.tag_configure("find_match", background=blend(self.root, t["bg"], t["builtin"], 0.25))
         text.tag_configure("find_current", background=t["select"], underline=True)
         text.tag_configure("folded_head", background=blend(self.root, t["bg"], t["comment"], 0.18))
@@ -2493,6 +2571,12 @@ class PyEditor:
             ("<Control-plus>", lambda: self.zoom(1)), ("<Control-equal>", lambda: self.zoom(1)),
             ("<Control-minus>", lambda: self.zoom(-1)),
             ("<F5>", self.run), ("<Shift-F5>", self.stop),
+            ("<F9>", self.toggle_breakpoint),
+            ("<Control-P>", lambda: self.palette.open()),
+            ("<Control-i>", self.insert_popup),
+            ("<Control-T>", lambda: self.run_tests()),
+            ("<F11>", lambda: self.debug_step("into")),
+            ("<Shift-F11>", lambda: self.debug_step("out")),
             ("<Control-grave>", self.toggle_terminal),
             # keyboard access: areas, panels and read-aloud
             ("<F6>", lambda: self.cycle_area(1)), ("<Shift-F6>", lambda: self.cycle_area(-1)),
@@ -2527,6 +2611,9 @@ class PyEditor:
             ("<Control-Alt-o>", self.read_output), ("<Control-Alt-c>", self.read_claude_reply),
             ("<Control-Alt-w>", self.where_am_i), ("<Control-Alt-x>", self.speaker.stop),
         ]
+        # F10 steps over while the debugger is paused; otherwise it opens the menus as usual
+        self.root.bind("<F10>", lambda e: "break" if self.debug.paused() and
+                       self.debug_step("over") else None)
         for seq, func in self.shortcuts:
             self.root.bind(seq, lambda e, f=func: (f(), "break")[1])
             if sys.platform == "darwin" and "Control-" in seq and seq != "<Control-grave>":
@@ -2565,6 +2652,10 @@ class PyEditor:
         if t is doc.text:
             t.bind("<Configure>", lambda e: doc.gutter.redraw())
         self.intel.attach(doc, t)        # last, so its bindings add to the ones above
+        menu_click = "<Button-2>" if sys.platform == "darwin" else "<Button-3>"
+        t.bind(menu_click, lambda e: self.context_menu(e, t))
+        if sys.platform == "darwin":
+            t.bind("<Control-Button-1>", lambda e: self.context_menu(e, t), add="+")
 
     def add_ext_binding(self, seq, callback):
         self._ext_keymap.append((seq, callback))
@@ -2858,10 +2949,12 @@ class PyEditor:
         auto = t.cget("autoseparators")
         t.configure(autoseparators=False)
         try:
+            bps = self.debug.bps.lines(doc)
             t.edit_separator()
             t.delete("1.0", "end-1c")
             t.insert("1.0", new)
             t.edit_separator()
+            self.debug.bps.restore(doc, bps)
         finally:
             t.configure(autoseparators=auto)
         last = int(t.index("end-1c").split(".")[0])
@@ -3441,16 +3534,31 @@ class PyEditor:
             self.goto_line(int(vals[0]))
 
     # ----------------------------------------------------------- debugger
-    def refresh_debugger(self):
+    def refresh_debugger(self, force=False):
         # Only rebuild when something changed, so your selection doesn't jump around.
         sig = (id(self.runtime_error), id(self.doc),
                tuple(tuple(sorted(p.items())) for p in self.doc.problems) if self.doc else ())
-        if sig == getattr(self, "_dbg_sig", None):
+        if sig == getattr(self, "_dbg_sig", None) and not force:
             return
         self._dbg_sig = sig
         tv = self.debug_tv
         tv.delete(*tv.get_children())
         self._dbg_rows = {}
+        session = self.debug.session
+        if session is not None and session.state == "paused" and session.frames:
+            top = session.frames[0]
+            iid = tv.insert("", "end", text="⏸ Paused here (the program is waiting for you)",
+                            values=(f"{os.path.basename(str(top.get('file')))}:"
+                                    f"{top.get('line')}",), tags=("frame",), open=True)
+            self._dbg_rows[iid] = dict(top, dbg_frame=0)
+            for n, fr in enumerate(session.frames):
+                code = f"   {debugpanel.shown(fr.get('code', ''))}" if fr.get("code") else ""
+                child = tv.insert(iid, "end", text=f"{n}   {fr.get('func')}(){code}",
+                                  values=(f"{os.path.basename(str(fr.get('file')))}:"
+                                          f"{fr.get('line')}",), tags=("frame",))
+                self._dbg_rows[child] = dict(fr, dbg_frame=n)
+                if n == 0:
+                    tv.selection_set(child)
         err = self.runtime_error
         if err:
             frames = err["frames"]
@@ -3501,6 +3609,12 @@ class PyEditor:
         if not sel:
             return  # list was rebuilt; keep showing the last frame's variables
         info = self._dbg_rows.get(sel[0])
+        if info and "dbg_frame" in info:
+            self.debug.select_frame(info["dbg_frame"])
+            if info.get("line") and isinstance(info.get("file"), str) and \
+                    info["file"].endswith(".py"):
+                self.goto(info["file"], int(info["line"]))
+            return
         self.show_locals(info.get("locals") if info else None)
         if info and info.get("line"):
             self.goto(info.get("file"), int(info["line"]))
@@ -3602,6 +3716,7 @@ class PyEditor:
             return False
         doc.text.edit_modified(False)
         self.recovery.forget(doc)
+        self.problems.file_saved(doc.path)
         self.update_tab(doc)
         self.update_title()
         self.fire("save", doc.path)
@@ -4084,7 +4199,10 @@ class PyEditor:
             panel = {"output": ("Output panel", self.output),
                      "debugger": ("Debugger", self.debug_tv),
                      "git": ("Git", self.git.tree),
-                     "terminal": ("Terminal", self.terminal.text)}.get(self.current_panel)
+                     "terminal": ("Terminal", self.terminal.text),
+                     "search": ("Search results", self.search.tree),
+                     "tests": ("Tests", self.tests.tree),
+                     "problems": ("Problems", self.problems.tree)}.get(self.current_panel)
             if panel:
                 found.append(panel)
         if self.md_preview_shown():
@@ -4153,7 +4271,12 @@ class PyEditor:
                 "Ctrl+Shift+[ / ]: fold / unfold   Ctrl+\\: split editor\n"
                 "Ctrl+Shift+Up/Down or Ctrl+D: more cursors (Escape: back to one)\n"
                 "Python: Ctrl+Shift+Space suggestions   Ctrl+K help for a name\n"
-                "F12 go to definition (Alt+Left back)   F2 rename everywhere\n\n"
+                "F12 go to definition (Alt+Left back)   F2 rename everywhere\n"
+                "Ctrl+Shift+P: Command Palette (every command, searchable)\n"
+                "Ctrl+I (or right-click): Insert common code (print, function, loop…)\n"
+                "Ctrl+Shift+T: run your tests (TESTS tab)\n"
+                "Debugger: F9 breakpoint   F11 step through from the start\n"
+                "  paused: F5 continue  F10 step over  F11 step into  Shift+F11 step out\n\n"
                 "Read aloud (View > Accessibility):\n"
                 "Ctrl+Alt+A: read aloud on/off (then moving between lines reads each line)\n"
                 "Ctrl+Alt+R: read this line   Ctrl+Alt+E: read problems\n"
@@ -4309,7 +4432,12 @@ class PyEditor:
                               f"you change something, save and press F5 in the browser to "
                               f"refresh.\n")
 
-    def run(self):
+    def run(self, step=False):
+        """F5. With breakpoints in a Python file it runs under the debugger; step=True
+        (F11) pauses at the first line."""
+        if self.debug.paused():
+            self.debug.cont()
+            return
         if self.proc and self.proc.poll() is None:
             self.write_output("A program is already running. Stop it first (Shift+F5).\n", "err")
             return
@@ -4349,17 +4477,31 @@ class PyEditor:
         fd, self._report = tempfile.mkstemp(prefix="pyeditor-", suffix=".json")
         os.close(fd)
         env = dict(os.environ, PYEDITOR_REPORT=self._report, PYTHONUNBUFFERED="1")
+        for k in ("PYEDITOR_DEBUG", "PYEDITOR_APPDIR"):
+            env.pop(k, None)
         self._stderr_lines = []
         cmd = ([NODE, doc.path] if lang == "javascript"
                else [sys.executable, "-u", "-c", RUNNER, doc.path])
+        debug = self.debug.wants_debug(doc, step)
+        if not debugpanel.SUPPORTED and lang == "python" and self.debug.bps.all():
+            self.write_output("(Breakpoints are ignored: the debugger isn't available on "
+                              "Windows yet.)\n\n", "err")
+        fds, started = (), None
+        if debug:
+            fds, extra, started = self.debug.prepare()
+            env.update(extra, PYEDITOR_APPDIR=APP_DIR)
         try:
             self.proc = subprocess.Popen(
                 cmd,
                 cwd=os.path.dirname(doc.path), env=env, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, stdin=subprocess.PIPE, bufsize=0)
+                stderr=subprocess.PIPE, stdin=subprocess.PIPE, bufsize=0, pass_fds=fds)
         except OSError as ex:
+            if started:
+                started(None, doc, step)
             self.write_output(f"Could not start Python: {ex}\n", "err")
             return
+        if started:
+            started(self.proc, doc, step)
         pumps = [threading.Thread(target=self._pump, args=(s, tag), daemon=True)
                  for s, tag in ((self.proc.stdout, None), (self.proc.stderr, "err"))]
         for p in pumps:
@@ -4435,6 +4577,7 @@ class PyEditor:
         return "break"
 
     def on_run_finished(self, code, data):
+        self.debug.end()
         self.end_input()
         took = time.monotonic() - getattr(self, "run_started", time.monotonic())
         took = f"{took:.2f} seconds" if took < 10 else f"{took:.0f} seconds"
@@ -4472,6 +4615,8 @@ class PyEditor:
     def stop(self):
         if self.proc and self.proc.poll() is None:
             self._stopped = True
+            if self.debug.active():
+                self.debug.session.close()
             try:
                 self.proc.stdin.close()
             except (OSError, AttributeError):
@@ -4485,6 +4630,92 @@ class PyEditor:
             self.write_output("\nNothing is running: the program already finished. "
                               "(Stop is for programs that keep going, like loops "
                               "or windows.)\n")
+
+    def debug_step(self, kind):
+        """F10 / F11 / Shift+F11. F11 with nothing running starts stepping from the top."""
+        if self.debug.paused():
+            {"over": self.debug.step_over, "into": self.debug.step_into,
+             "out": self.debug.step_out}[kind]()
+            return True
+        if kind == "into" and not self.is_running() and self.doc and self.doc.lang == "python":
+            if not debugpanel.SUPPORTED:
+                self.flash_status("Stepping through code isn't available on Windows yet.", 5)
+                return True
+            self.run(step=True)
+            return True
+        if self.debug.active():
+            self.flash_status("The program is running; it pauses at the next breakpoint.", 3)
+            return True
+        return False
+
+    def style_menu(self, m, t=None):
+        """Theme colors for a menu and the submenus inside it."""
+        t = t or self._theme_cache or THEMES.get(self.theme_name)
+        if not t:
+            return
+        m.configure(bg=t["gutter_bg"], fg=t["fg"], activebackground=t["select"],
+                    activeforeground=t["fg"], selectcolor=t["fg"],
+                    disabledforeground=t["gutter_fg"], bd=0)
+        last = m.index("end")
+        for i in range(0 if last is None else last + 1):
+            if m.type(i) == "cascade":
+                try:
+                    self.style_menu(m.nametowidget(m.entrycget(i, "menu")), t)
+                except (tk.TclError, KeyError):
+                    pass
+
+    def insert_popup(self):
+        """Ctrl+I: the Insert menu, at the cursor."""
+        insertmenu.popup_at_cursor(self, self.m_popins)
+
+    def context_menu(self, e, t):
+        """Right-click in the editor: Insert, and the usual Cut / Copy / Paste."""
+        m = self.m_context
+        m.delete(0, "end")
+        if not t.tag_ranges("sel"):
+            t.mark_set("insert", f"@{e.x},{e.y}")
+        sub = tk.Menu(m, tearoff=0)
+        insertmenu.fill(sub, self)
+        m.add_cascade(label="Insert", menu=sub)
+        m.add_separator()
+        m.add_command(label="Cut", accelerator="Ctrl+X",
+                      command=lambda: t.event_generate("<<Cut>>"))
+        m.add_command(label="Copy", accelerator="Ctrl+C",
+                      command=lambda: t.event_generate("<<Copy>>"))
+        m.add_command(label="Paste", accelerator="Ctrl+V",
+                      command=lambda: t.event_generate("<<Paste>>"))
+        m.add_command(label="Select All", accelerator="Ctrl+A", command=self.select_all)
+        m.add_separator()
+        m.add_command(label="Toggle Comment", accelerator="Ctrl+/", command=self.toggle_comment)
+        if self.doc and self.doc.lang == "python":
+            m.add_command(label="Go to Definition", accelerator="F12",
+                          command=lambda: self.intel.go_to_definition())
+            m.add_command(label="Rename Symbol…", accelerator="F2",
+                          command=lambda: self.intel.rename())
+            m.add_command(label="Toggle Breakpoint", accelerator="F9",
+                          command=self.toggle_breakpoint)
+        self.style_menu(m)
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+        return "break"
+
+    def run_tests(self):
+        self.show_panel("tests")
+        self.tests.run_all()
+
+    def toggle_breakpoint(self):
+        if self.doc:
+            line = int(self.text.index("insert").split(".")[0])
+            self.debug.bps.toggle(self.doc, line)
+
+    def redraw_extra_gutters(self, doc):
+        for g in getattr(doc, "extra_gutters", []):
+            try:
+                g.redraw()
+            except tk.TclError:
+                pass
 
     def is_running(self):
         return bool(self.proc and self.proc.poll() is None)
@@ -4949,6 +5180,8 @@ class PyEditor:
 
     def shutdown(self):
         """Stop timers and close the window."""
+        if getattr(self, "instance", None):
+            self.instance.stop()
         for job in (getattr(self, "_poll_job", None), self._analysis_job):
             if job:
                 self.root.after_cancel(job)
@@ -5091,6 +5324,9 @@ def show_splash(root):
 
 def main():
     global UI_SCALE
+    if singleinstance.forward(sys.argv[1:]):
+        return            # PyEditor is already open: the files open as tabs there
+    files = [a for a in sys.argv[1:] if a != "--new-window"]
     root = tk.Tk(className="PyEditor")
     dpi = detect_dpi()
     UI_SCALE = dpi / 96.0
@@ -5101,7 +5337,9 @@ def main():
     except tk.TclError:
         splash = None
     shown = time.monotonic()  # the splash stays up SPLASH_MS from when it appears
-    app = PyEditor(root, sys.argv[1:])
+    app = PyEditor(root, files)
+    app.instance = singleinstance.Server(app)
+    app.instance.start(sys.argv[1:])
     if sys.platform == "darwin":
         # files opened from Finder (double-click, drag onto the Dock icon), and ⌘Q
         root.createcommand("::tk::mac::OpenDocument",
