@@ -83,6 +83,10 @@ Everywhere, the Claude library and Ruff download themselves the first time they'
 Your open tabs and project folder are remembered for next time.
 
 ## Claude panel
+> **PyEditor is not made by Anthropic.** It's an independent, free project. Anthropic, the
+> company that makes Claude, doesn't make, endorse or support it. PyEditor connects to Claude
+> with *your own* Claude Console account, the same way any other app would.
+
 Click **Sign in with Claude** in the panel on the right (View > Claude Panel, or Ctrl+L).
 Your browser opens; approve the sign-in and you're ready. Don't want Claude? Click **×** (or
 "Not now") to hide the panel; it stays hidden, and PyEditor doesn't connect to Claude
@@ -108,10 +112,32 @@ itself up automatically (about a minute).
   lesson. **Save to my notes** (bottom right of the panel) has Claude add a few bullet
   points about the current chat.
 
-**Accounts and cost.** Sign-in uses a **Claude Console** account (platform.claude.com),
-which you can create while signing in. You pay per question from that account's credit,
-usually a few cents or less. Claude Pro and Max subscriptions are separate: Anthropic
-doesn't let other apps use them.
+**Accounts and cost: Claude in PyEditor is not free.** PyEditor itself costs nothing, but
+Claude isn't part of PyEditor. It's Anthropic's AI, running on Anthropic's computers.
+Here's how paying for it works:
+
+- **You pay Anthropic, not PyEditor.** Sign-in uses a **Claude Console** account
+  (platform.claude.com), which you can create while signing in. You add prepaid credit to it
+  (Billing in the Console), and each question uses a little of that credit. PyEditor never
+  sees or gets any of that money, and it can't pay for you. With no credit, Claude can't
+  answer.
+- **Why every question costs something.** Each time you ask, PyEditor sends a package of text
+  to Claude: your question, the whole chat so far, your learning notes, and (unless you turn it
+  off) your open file and last output. Claude reads it all and writes an answer. Anthropic
+  charges for the amount of text read and written. It counts this in *tokens*, small pieces of
+  words: roughly 100 tokens for every 75 words.
+- **What makes it cost more.** A big open file, a long chat (it's all re-sent with every
+  question), long answers and the smartest model all cost more.
+- **How much.** A typical question costs a few cents or less. A whole lesson costs from a
+  few cents up to about a dollar, depending on the model and how long the chat gets. The
+  bottom of the panel shows roughly what this session has cost.
+- **Ways to spend less:**
+  - Pick Sonnet or Haiku under ⚙.
+  - Start a new chat (**＋**) when you change topics.
+  - Turn off ⚙ > Show Claude my open file when Claude doesn't need it.
+- **Subscriptions don't count.** A Claude Pro or Max subscription (the claude.ai app) is
+  separate from Console credit. Anthropic doesn't let other apps use those subscriptions, so
+  it can't be used here.
 
 **Security.** Signing in uses Anthropic's own `ant` sign-in tool; PyEditor never sees your
 password. If you use an API key instead (⚙ > Use an API Key…), it's stored encrypted in your
@@ -207,6 +233,58 @@ notes. It updates by itself when the notes change. A course map looks like this:
 ```
 
 and the progress notes below it say where you are ("Next: Lesson 1.3", "Finished Lesson 1.2").
+
+**Good to know before you start**
+- **There's no built-in course.** The COURSE sidebar started as a tool for PyEditor's author
+  to learn Python with Claude. It shows *your* course, from your own learning notes. Until
+  you add a course map, the section stays hidden.
+- **Your teacher is an AI.** Claude is a good tutor, but it can be wrong. Run the code
+  yourself, and check anything important against the official docs (docs.python.org, or
+  MDN for HTML, CSS and JavaScript). This isn't an accredited course or a certificate.
+- **Lessons use Claude credit.** Each lesson is a chat with Claude, so it costs a little
+  money from your Console account (see "Accounts and cost" above).
+
+**Make your own course.** Not sure how to ask? Copy this prompt into the Claude panel.
+1. Change the words in [brackets] to suit you.
+2. Paste Claude's course map into ⚙ > Learning Notes… and save.
+
+The COURSE section appears in the sidebar.
+
+```text
+Please design a beginner-friendly course for me to learn [Python / JavaScript / HTML and CSS /
+Markdown] inside PyEditor.
+
+About me: [I have never programmed before / I know a little Python / ...].
+My goal: [build small games / make my own website / automate boring tasks / ...].
+Time I have: about [30 minutes a day / 3 hours a week].
+
+Write the course map in EXACTLY this format, so PyEditor's COURSE sidebar can read it:
+
+## Course map
+### Unit 1: [unit title]
+- 1.1 [lesson title]: [one line saying what I'll learn]
+- 1.2 [lesson title]: [one line]
+- **Project: [project name].**
+
+Rules for the map:
+- 4 to 8 units. Each unit has 3 to 6 numbered lessons (1.1, 1.2, ... then 2.1, 2.2, ...)
+  and ends with one small project written as a bold line with the word "Project" in it.
+- Each lesson is small enough for one sitting and builds only on earlier lessons.
+- Use only what runs in PyEditor: [for Python: the standard library and input() / for
+  JavaScript: Node.js scripts or a web page / for HTML and CSS: pages I view with Live
+  Preview / for Markdown: .md files I write and read in the editor (there's no preview)].
+- After the map, add exactly these two lines:
+## Progress
+Next: Lesson 1.1
+
+Then stop. Don't start teaching yet: I'll double-click Lesson 1.1 in the COURSE sidebar
+when I'm ready. When we do a lesson, teach one idea at a time, give me a short exercise to
+type and run myself, and don't show the answer until I've tried.
+```
+
+When you finish a lesson, click **Save to my notes**, or add two lines under `## Progress`
+yourself: "Finished Lesson 1.1", then "Next: Lesson 1.2". The sidebar ticks off the lesson and
+moves ▶ to the next one.
 
 ## Programs that ask questions (`input()`)
 When your program calls `input()`, PyEditor jumps to the Output panel and the status bar

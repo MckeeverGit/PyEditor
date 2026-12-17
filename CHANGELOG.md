@@ -5,6 +5,14 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [Unreleased]
 
+### Documentation
+- README: PyEditor is not made, endorsed or supported by Anthropic.
+- README: a fuller explanation of why Claude costs money in PyEditor (Console credit, tokens,
+  what makes it cost more, how to spend less).
+- README: the COURSE section says there's no built-in course and the teacher is an AI. It
+  also gives a copy-and-paste prompt for making your own course in Python, JavaScript,
+  HTML/CSS or Markdown.
+
 ## [0.7.2] - 2026-12-17
 
 ### Added
