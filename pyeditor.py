@@ -1477,6 +1477,7 @@ class PyEditor:
         self.recovery = recovery.Recovery()
         self._active_view = None          # the split view's text, while it has the focus
         multicursor.MultiCursor.install(self.root)
+        self.root.bind("<FocusOut>", self._on_focus_out, add="+")
         self.intel = intelui.CodeIntel(self)
         self.debug = debugpanel.Debug(self)
         self.palette = palette.CommandPalette(self)
@@ -1574,13 +1575,25 @@ class PyEditor:
         self.m_recent = tk.Menu(m_file, tearoff=0, postcommand=self.fill_recent_menu)
         m_file.add_cascade(label="Open Recent", menu=self.m_recent)
         m_file.add_separator()
-        m_file.add_command(label="Save", accelerator="Ctrl+S", command=self.save)
+        m_file.add_command(label="Save", accelerator="Ctrl+S", command=self.save_command)
+        self.m_file = m_file
         m_file.add_command(label="Save As…", accelerator="Ctrl+Shift+S", command=self.save_as)
         m_file.add_command(label="Close Tab", accelerator="Ctrl+W",
                            command=lambda: self.close_doc(self.doc))
         self.auto_save_var = tk.BooleanVar(value=self.config.get("auto_save", False))
-        m_file.add_checkbutton(label="Auto Save", variable=self.auto_save_var,
-                               command=self.set_auto_save)
+        mode = self.config.get("auto_save_when", "1.5") if self.auto_save_var.get() else "off"
+        self.auto_save_mode = tk.StringVar(value=mode)
+        m_auto = tk.Menu(m_file, tearoff=0)
+        self.m_auto = m_auto
+        for label, value in (("Off", "off"),
+                             ("1.5 seconds after you stop typing", "1.5"),
+                             ("5 seconds after you stop typing", "5"),
+                             ("30 seconds after you stop typing", "30"),
+                             ("2 minutes after you stop typing", "120"),
+                             ("When you switch tabs or leave PyEditor", "focus")):
+            m_auto.add_radiobutton(label=label, variable=self.auto_save_mode, value=value,
+                                   command=self.set_auto_save_mode)
+        m_file.add_cascade(label="Auto Save", menu=m_auto)
         m_file.add_separator()
         m_file.add_command(label="Set Author Name…", command=self.set_author)
         m_file.add_separator()
@@ -1795,7 +1808,7 @@ class PyEditor:
         menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Run" + MENU_PAD, menu=m_run)
         self.root.config(menu=menubar)
         self.menus = [menubar, m_file, self.m_tmpl, self.m_recent, m_edit, self.m_fold,
-                      self.m_cur, self.m_py, self.m_ins, self.m_popins, self.m_context, m_view, self.m_acc, m_lang, m_theme, m_font,
+                      self.m_cur, self.m_py, self.m_auto, self.m_ins, self.m_popins, self.m_context, m_view, self.m_acc, m_lang, m_theme, m_font,
                       m_ext, m_run]
 
         self.chrome = []        # frames/labels painted in the gutter color
@@ -1807,8 +1820,9 @@ class PyEditor:
         self.chrome.append(self.toolbar)
         self.buttons = []
         for label, cmd in (("New", self.new_file), ("Open", self.open_dialog),
-                           ("Save", self.save)):
+                           ("Save", self.save_command)):
             self.buttons.append(self.make_button(self.toolbar, label, cmd))
+        self.save_btn = self.buttons[-1]
         self.run_btn = self.make_button(self.toolbar, "▶  Run", self.run)
         self.stop_btn = self.make_button(self.toolbar, "■  Stop", self.stop)
         self.buttons += [self.run_btn, self.stop_btn]
@@ -2076,6 +2090,8 @@ class PyEditor:
         return doc
 
     def switch_to(self, doc):
+        if self.doc is not None and self.doc is not doc:
+            self.auto_save_on_leave()
         for child in self.doc_area.pack_slaves():
             if child is not doc.frame:
                 child.pack_forget()
@@ -2555,7 +2571,7 @@ class PyEditor:
     def bind_keys(self):
         self.shortcuts = [
             ("<Control-n>", self.new_file), ("<Control-o>", self.open_dialog),
-            ("<Control-s>", self.save), ("<Control-S>", self.save_as),
+            ("<Control-s>", self.save_command), ("<Control-S>", self.save_as),
             ("<Control-q>", self.quit), ("<Control-t>", self.toggle_theme),
             ("<Control-w>", lambda: self.close_doc(self.doc)),
             ("<Control-Tab>", lambda: self.cycle_tab(1)),
@@ -3131,11 +3147,16 @@ class PyEditor:
         doc.schedule_highlight()
         if doc is self.doc and self.findbar.is_open():
             self.findbar.schedule()
-        if self.config.get("auto_save") and doc.path:
+        when = self.config.get("auto_save_when", "1.5")
+        if self.config.get("auto_save") and doc.path and when != "focus":
             job = getattr(doc, "_autosave_job", None)
             if job:
                 self.root.after_cancel(job)
-            doc._autosave_job = self.root.after(1500, self.auto_save, doc)
+            try:
+                ms = int(float(when) * 1000)
+            except ValueError:
+                ms = 1500
+            doc._autosave_job = self.root.after(ms, self.auto_save, doc)
 
     def highlight(self, doc=None):
         doc = doc or self.doc
@@ -3752,6 +3773,7 @@ class PyEditor:
             return
         star = "• " if self.doc.modified else ""
         self.root.title(f"{star}{self.doc.name} — {APP_NAME}")
+        self.update_save_state()
         self.update_tab(self.doc)
         self.style_tabs()
         self.after_cursor_move()
@@ -3976,10 +3998,73 @@ class PyEditor:
         self.save_config()
 
     def set_auto_save(self):
+        """Auto Save on (with the chosen timing) or off."""
+        on = self.auto_save_var.get()
+        self.config["auto_save"] = on
+        self.auto_save_mode.set(self.config.get("auto_save_when", "1.5") if on else "off")
+        self.save_config()
+        self.flash_status(self.auto_save_text() if on else "Auto Save is off.", 5)
+
+    def set_auto_save_mode(self):
+        """File > Auto Save: off, a number of seconds after you stop typing, or when you
+        switch tabs / leave PyEditor."""
+        mode = self.auto_save_mode.get()
+        if mode == "off":
+            self.auto_save_var.set(False)
+        else:
+            self.auto_save_var.set(True)
+            self.config["auto_save_when"] = mode
         self.config["auto_save"] = self.auto_save_var.get()
         self.save_config()
-        self.flash_status("Auto Save is on: saved files save themselves a moment after you "
-                          "stop typing." if self.config["auto_save"] else "Auto Save is off.", 5)
+        self.flash_status(self.auto_save_text() if mode != "off" else "Auto Save is off.", 5)
+
+    def auto_save_text(self):
+        when = self.config.get("auto_save_when", "1.5")
+        if when == "focus":
+            return ("Auto Save is on: files save when you switch tabs or leave PyEditor "
+                    "(untitled files wait for a name).")
+        secs = float(when)
+        span = f"{int(secs // 60)} minutes" if secs >= 60 else f"{when} seconds"
+        return f"Auto Save is on: files save {span} after you stop typing."
+
+    def auto_save_on_leave(self):
+        """'When you switch tabs or leave PyEditor': save what changed."""
+        if not (self.config.get("auto_save") and
+                self.config.get("auto_save_when") == "focus"):
+            return
+        for d in list(self.docs):
+            if d.path and d.modified:
+                self.save(d, auto=True)
+
+    def _on_focus_out(self, e):
+        # FocusOut comes from every widget; act only when no PyEditor window has focus left
+        if self.config.get("auto_save") and self.config.get("auto_save_when") == "focus":
+            self.root.after(200, lambda: self.root.focus_get() is None
+                            and self.auto_save_on_leave())
+
+    def save_command(self):
+        """Save from the menu, toolbar or Ctrl+S. With nothing new to save, it says so
+        (Save is grayed out then; Save As still works)."""
+        doc = self.doc
+        if doc and doc.path and not doc.modified:
+            self.flash_status("✓ Already saved. (File > Save As… saves a copy under a new "
+                              "name.)", 3)
+            return True
+        return self.save()
+
+    def update_save_state(self):
+        """Gray out Save when the current file has nothing new to save."""
+        doc = self.doc
+        can = bool(doc and (doc.modified or not doc.path))
+        try:
+            self.m_file.entryconfigure("Save", state="normal" if can else "disabled")
+        except (tk.TclError, AttributeError):
+            pass
+        btn = getattr(self, "save_btn", None)
+        t = THEMES.get(self.theme_name) or {}
+        if btn is not None and t:
+            btn.configure(state="normal" if can else "disabled",
+                          disabledforeground=t.get("gutter_fg", "#999"))
 
     def auto_save(self, doc):
         doc._autosave_job = None

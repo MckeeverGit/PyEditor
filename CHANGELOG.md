@@ -28,6 +28,9 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   the PROBLEMS tab (Ruff checks for the whole project).
 - One window: files opened from the file manager become tabs in the open PyEditor.
 - A right-click menu in the editor.
+- Save is grayed out (menu and toolbar) while the file has nothing new to save.
+- File > Auto Save lets you choose when: 1.5 s, 5 s, 30 s or 2 minutes after you stop
+  typing, or when you switch tabs or leave PyEditor.
 - Step-through debugger for Python (Linux and macOS): breakpoints (F9 or click the gutter),
   F5 pauses at them, F11 steps from the start; while paused F10/F11/Shift+F11 step over,
   into and out. The DEBUGGER tab shows the call stack, expandable variables and an

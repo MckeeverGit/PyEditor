@@ -290,8 +290,11 @@ Watch your Python program run one line at a time (Linux and macOS for now).
 
 **Open Recent, Auto Save and crash recovery**
 - File > **Open Recent** lists your last files and folders.
-- File > **Auto Save** saves files a moment after you stop typing (untitled files wait for
-  you to name them).
+- File > **Auto Save** saves files by themselves. You choose when: 1.5 seconds (the
+  default), 5 seconds, 30 seconds or 2 minutes after you stop typing, or when you switch
+  tabs or leave PyEditor. Untitled files wait for you to name them.
+- **Save** is grayed out while the file has nothing new to save (File > Save As… still
+  works), and comes back as soon as you change something.
 - Even with Auto Save off, PyEditor keeps a private backup copy of unsaved work every few
   seconds. If the computer or PyEditor crashes, it offers the work back the next time it
   starts.
