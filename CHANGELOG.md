@@ -54,6 +54,8 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   credit in the README).
 
 ### Fixed
+- Forest theme: code colors no longer blend into the green background. They now avoid
+  greens (strings are amber, built-ins cyan, comments warm gray) and are all at least 7:1.
 - Typing in long files no longer stalls: coloring the code and drawing the minimap after
   each pause took about 2.5 seconds on a 2,700-line file and now takes about 0.3 seconds.
 - Right-click and Insert menus open faster and no longer pile up hidden copies of

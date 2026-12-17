@@ -142,13 +142,15 @@ THEMES = {
     },
     "Forest (dark)": {
         "mode": "dark",
+        # code colors avoid greens (they blended into the green background) and are all
+        # at least 7:1 against it (WCAG AAA)
         "bg": "#1b2420", "fg": "#d3dccf", "cursor": "#e8f0e4",
-        "select": "#34503f", "gutter_bg": "#16201b", "gutter_fg": "#738d7e",
+        "select": "#34503f", "gutter_bg": "#16201b", "gutter_fg": "#aab4ae",
         "current_line": "#222d28", "output_bg": "#141c18", "output_fg": "#d3dccf",
-        "error": "#ef8a80", "bracket_match": "#3d5a45",
-        "keyword": "#d4a5e0", "builtin": "#7fc8c0", "string": "#a8d68a",
-        "comment": "#7b9082", "number": "#e6b673", "defname": "#8fbfe8",
-        "decorator": "#e8d27a", "self": "#e89488",
+        "error": "#ff8a8a", "bracket_match": "#3d5a45",
+        "keyword": "#ff9ff0", "builtin": "#7fe9ff", "string": "#ffd27a",
+        "comment": "#b3aca2", "number": "#c9a8ff", "defname": "#9ec5ff",
+        "decorator": "#fff59a", "self": "#ffb27f",
     },
     "Ocean (dark)": {
         "mode": "dark",
