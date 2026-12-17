@@ -57,6 +57,7 @@ from livepreview import LivePreview  # noqa: E402  (auto-reloading web pages)
 from gitpanel import GitPanel  # noqa: E402  (the GIT tab)
 from terminalpanel import TerminalPanel  # noqa: E402  (the TERMINAL tab)
 import accessibility as a11y  # noqa: E402  (read-aloud and keyboard access)
+import mdpreview  # noqa: E402  (Markdown preview)
 from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
 from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
@@ -1238,6 +1239,10 @@ class Document:
     def on_scroll(self):
         self.gutter.redraw()
         self.minimap.draw_viewport()
+        if self.app.md_preview.doc is self:
+            if getattr(self, "_sync_job", None):
+                self.app.root.after_cancel(self._sync_job)
+            self._sync_job = self.app.root.after(80, self.app.sync_md_preview, self)
 
     def schedule_highlight(self):
         if self._hl_job:
@@ -1427,6 +1432,11 @@ class PyEditor:
         m_view.add_command(label="Show Debugger", command=lambda: self.show_panel("debugger"))
         m_view.add_command(label="Show Output", command=lambda: self.show_panel("output"))
         m_view.add_separator()
+        m_view.add_command(label="Markdown Preview", accelerator="Ctrl+Shift+V",
+                           command=self.toggle_md_preview)
+        m_view.add_command(label="Open Markdown Preview in Browser",
+                           command=self.open_md_in_browser)
+        m_view.add_separator()
         m_view.add_command(label="Toggle Light/Dark", accelerator="Ctrl+T", command=self.toggle_theme)
         m_view.add_command(label="Bigger Text", accelerator="Ctrl++", command=lambda: self.zoom(1))
         m_view.add_command(label="Smaller Text", accelerator="Ctrl+-", command=lambda: self.zoom(-1))
@@ -1543,8 +1553,11 @@ class PyEditor:
         self.tab_run.pack(side="right")
         self.tab_run.bind("<Button-1>", lambda e: self.run())
         self.tab_stop.bind("<Button-1>", lambda e: self.stop())
-        self.doc_area = tk.Frame(editor_col)
-        self.doc_area.pack(fill="both", expand=True)
+        self.doc_split = tk.PanedWindow(editor_col, orient="horizontal", sashwidth=px(5), bd=0)
+        self.doc_split.pack(fill="both", expand=True)
+        self.doc_area = tk.Frame(self.doc_split)
+        self.doc_split.add(self.doc_area, stretch="always", minsize=px(200))
+        self.md_preview = mdpreview.MarkdownPreview(self, self.doc_split)
         self.center.add(editor_col, stretch="always", minsize=px(150))
         self.chrome += [self.tabbar, self.tab_run, self.tab_stop, editor_col]
 
@@ -1766,6 +1779,7 @@ class PyEditor:
         self.highlight(doc)
         self.root.after_idle(doc.minimap.redraw)
         self.announce(f"{doc.name}, tab {self.docs.index(doc) + 1} of {len(self.docs)}")
+        self.update_md_preview()
 
     def cycle_tab(self, step):
         if len(self.docs) > 1:
@@ -1824,6 +1838,8 @@ class PyEditor:
         self.output.tag_configure("diff_meta", foreground=t["gutter_fg"])
         self.git.apply_theme(t)
         self.terminal.apply_theme(t, self.font)
+        self.doc_split.configure(bg=t["gutter_bg"])
+        self.md_preview.apply_theme(t, self.font)
         if getattr(self, "course", None):
             self.course.apply_theme(t)
         self.refresh_keyboard_access()
@@ -2227,6 +2243,7 @@ class PyEditor:
             # keyboard access: areas, panels and read-aloud
             ("<F6>", lambda: self.cycle_area(1)), ("<Shift-F6>", lambda: self.cycle_area(-1)),
             ("<F1>", self.keyboard_help),
+            ("<Control-V>", self.toggle_md_preview),
             ("<Control-U>", lambda: self.show_panel_focus("output")),
             ("<Control-M>", lambda: self.show_panel_focus("debugger")),
             ("<Control-G>", lambda: self.show_panel_focus("git")),
@@ -2742,6 +2759,8 @@ class PyEditor:
         doc._hl_job = None
         if doc not in self.docs:
             return
+        if self.md_preview_shown():
+            self.md_preview.schedule(doc)
         t = doc.text
         src = t.get("1.0", "end-1c")
         for tag in TAGS:
@@ -3438,6 +3457,70 @@ class PyEditor:
         if not self._input_open:
             self.output.configure(state="disabled")
 
+    # ------------------------------------------------------- markdown preview
+    def md_preview_shown(self):
+        return str(self.md_preview) in [str(w) for w in self.doc_split.panes()]
+
+    def toggle_md_preview(self, show=None):
+        """Show/hide the formatted Markdown beside the editor (Ctrl+Shift+V, or F5)."""
+        doc = self.doc
+        if show is None:
+            show = not self.md_preview_shown()
+        if show and (not doc or doc.lang != "markdown"):
+            self.flash_status("Markdown Preview is for Markdown (.md) files.", 4)
+            return
+        if doc:
+            doc.md_preview_on = bool(show)
+        self.update_md_preview()
+        if show:
+            self.announce("Markdown preview shown. F6 moves into it.")
+
+    def update_md_preview(self):
+        """Show the preview pane if the current tab wants it, and point it at that tab."""
+        doc = self.doc
+        want = bool(doc and doc.lang == "markdown" and getattr(doc, "md_preview_on", False))
+        shown = self.md_preview_shown()
+        if want and not shown:
+            width = max(px(260), self.doc_split.winfo_width() // 2)
+            self.doc_split.add(self.md_preview, stretch="always", minsize=px(200), width=width)
+        elif shown and not want:
+            self.doc_split.forget(self.md_preview)
+        if want:
+            self.md_preview.show(doc)
+            self.root.after_idle(self.sync_md_preview)
+
+    def sync_md_preview(self, doc=None):
+        """Keep the preview scrolled to the part of the file you're looking at."""
+        doc = doc or self.doc
+        if doc is None or doc is not self.md_preview.doc or not self.md_preview_shown():
+            return
+        top = int(doc.text.index("@0,0").split(".")[0])
+        self.md_preview.sync_to_line(top)
+
+    def open_md_in_browser(self):
+        """The same preview in your web browser; it reloads every time you save."""
+        doc = self.doc
+        if not doc or doc.lang != "markdown":
+            self.flash_status("Open a Markdown (.md) file first.", 4)
+            return
+        if doc.modified or not doc.path:
+            if not self.save(doc):
+                return
+        root = os.path.dirname(doc.path)
+        if self.project_dir and os.path.realpath(doc.path).startswith(
+                os.path.realpath(self.project_dir) + os.sep):
+            root = self.project_dir
+        try:
+            url = self.preview.url_for(doc.path, root)
+        except PermissionError as ex:
+            messagebox.showinfo(APP_NAME, str(ex), parent=self.root)
+            return
+        except OSError:
+            self.flash_status("Couldn't start the preview server.", 5)
+            return
+        webbrowser.open(url + "?preview")
+        self.flash_status(f"Opened {doc.name} in your browser. It reloads when you save.", 5)
+
     # ------------------------------------------------------- accessibility
     def announce(self, text):
         """Say it aloud, if Read Aloud is on."""
@@ -3486,6 +3569,10 @@ class PyEditor:
         self.speaker.say(text)
 
     def read_current_line(self):
+        if self.md_preview_shown() and self.root.focus_get() is self.md_preview.text:
+            self._speak_now("Preview: " + (self.md_preview.current_line_text().strip()
+                                           or "blank"))
+            return
         if not self.doc:
             return
         t = self.doc.text
@@ -3545,6 +3632,8 @@ class PyEditor:
                      "terminal": ("Terminal", self.terminal.text)}.get(self.current_panel)
             if panel:
                 found.append(panel)
+        if self.md_preview_shown():
+            found.insert(1, ("Markdown preview", self.md_preview.text))
         if self.config.get("show_claude", True) and self.claude.input.winfo_ismapped():
             found.append(("Claude message box", self.claude.input))
         return [(n, w) for n, w in found if w is not None and w.winfo_ismapped()]
@@ -3603,7 +3692,8 @@ class PyEditor:
                 "Ctrl+Shift+U: Output   Ctrl+Shift+M: Debugger   Ctrl+Shift+G: Git   "
                 "Ctrl+`: Terminal\n"
                 "Ctrl+L: Claude panel   Ctrl+B: sidebar   Ctrl+J: bottom panel\n"
-                "Ctrl+Plus / Ctrl+Minus: bigger / smaller text   Ctrl+T: light/dark\n\n"
+                "Ctrl+Plus / Ctrl+Minus: bigger / smaller text   Ctrl+T: light/dark\n"
+                "Ctrl+Shift+V (in a .md file): Markdown Preview; F6 moves into it\n\n"
                 "Read aloud (View > Accessibility):\n"
                 "Ctrl+Alt+A: read aloud on/off (then moving between lines reads each line)\n"
                 "Ctrl+Alt+R: read this line   Ctrl+Alt+E: read problems\n"
@@ -3771,9 +3861,13 @@ class PyEditor:
                 return
             self.open_in_browser()
             return
+        if lang == "markdown":
+            self.toggle_md_preview(True)
+            return
         if lang not in ("python", "javascript"):
             messagebox.showinfo(APP_NAME, f"{LANG_NAMES[lang]} files can't be run. Run works "
-                                "for Python, JavaScript and web pages.", parent=self.root)
+                                "for Python, JavaScript, web pages and Markdown (preview).",
+                                parent=self.root)
             return
         if not doc.path or doc.modified:
             if not self.save(doc):

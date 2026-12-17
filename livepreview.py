@@ -1,7 +1,8 @@
 """Live preview for web pages.
 
 Run (F5) on an HTML, CSS or JS file opens the page through this tiny web server instead of
-as a plain file. The server adds a few lines of JavaScript to every HTML page it sends:
+as a plain file. A Markdown file asked for with "?preview" comes back as a formatted page
+(see mdpreview.py). The server adds a few lines of JavaScript to every HTML page it sends:
 they ask PyEditor about once a second "has anything been saved?" and reload the page when
 it has. So: change your CSS, press Ctrl+S, and the browser updates by itself.
 
@@ -17,6 +18,7 @@ Safety:
 """
 import http.server
 import os
+import secrets
 import threading
 import urllib.parse
 
@@ -37,6 +39,8 @@ RELOAD_SCRIPT = b"""
 })();
 </script>
 """ % RELOAD_PATH.encode()
+# the same script without its <script> tags, for Markdown pages (which carry a nonce)
+RELOAD_JS = RELOAD_SCRIPT.decode().split(">", 1)[1].rsplit("</script>", 1)[0]
 
 
 class _Handler(http.server.SimpleHTTPRequestHandler):
@@ -110,6 +114,11 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
         if not self._allowed(path, fs_path):
             self.send_error(404)
             return
+        query = urllib.parse.urlparse(self.path).query
+        if (fs_path.lower().endswith((".md", ".markdown")) and query == "preview"
+                and os.path.isfile(fs_path)):
+            self._send_markdown(fs_path)
+            return
         if fs_path.lower().endswith((".html", ".htm")) and os.path.isfile(fs_path):
             try:
                 with open(fs_path, "rb") as f:
@@ -127,6 +136,27 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
         super().do_GET()
+
+
+    def _send_markdown(self, fs_path):
+        """A Markdown file as a formatted page. Raw HTML in it is shown as text, and the
+        Content-Security-Policy lets only PyEditor's reload script run."""
+        import mdpreview
+        try:
+            with open(fs_path, encoding="utf-8", errors="replace") as f:
+                src = f.read()
+        except OSError:
+            self.send_error(404)
+            return
+        nonce = secrets.token_urlsafe(16)
+        data = mdpreview.to_html_page(src, os.path.basename(fs_path), nonce,
+                                      RELOAD_JS).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Security-Policy", mdpreview.csp_header(nonce))
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
 
 
 class LivePreview:

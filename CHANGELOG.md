@@ -5,6 +5,16 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [Unreleased]
 
+### Added
+- Markdown Preview (F5 or Ctrl+Shift+V in a .md file, or View > Markdown Preview):
+  - Shows the formatted page beside the editor. It updates as you type and scrolls along
+    with the editor.
+  - Handles headings, emphasis, code, quotes, nested lists, checkboxes, tables, links and
+    images.
+  - Open in Browser shows it in your web browser, reloading on every save.
+  - Raw HTML is never run, and only web, email, heading and file links work.
+- The TERMINAL tab also pastes with Ctrl+Shift+V, like other terminals.
+
 ### Documentation
 - README: PyEditor is not made, endorsed or supported by Anthropic.
 - README: a fuller explanation of why Claude costs money in PyEditor (Console credit, tokens,

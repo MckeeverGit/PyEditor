@@ -159,7 +159,7 @@ Debugger listing mistakes as you type:
 | CSS | unbalanced braces, missing `;` | opens the site's index.html |
 | JavaScript | brackets and strings; full syntax check if Node.js is installed | runs it with Node.js (or opens the page if Node.js isn't installed) |
 | JSON | full check | — |
-| Markdown (`.md`) | color for headings, **bold**, *italic*, `code`, links, lists, checkboxes and quotes; the Outline lists the headings | — |
+| Markdown (`.md`) | color for headings, **bold**, *italic*, `code`, links, lists, checkboxes and quotes; the Outline lists the headings | shows the **Markdown Preview** beside the editor (see below) |
 
 HTML helpers: typing `<div>` adds `</div>`, Enter between tags opens a new indented line,
 and typing `</` finishes the closing tag. Ctrl+/ uses each language's own comment style.
@@ -179,6 +179,22 @@ box, a size setting and a live preview of color-coded code. Fixed-width fonts ar
 they keep indentation lined up, but any font works. **Font > Choose Menu & Panel Font…**
 does the same for the menus, tabs, sidebar and panels. The quick-pick list under the Font
 menu has your fixed-width fonts.
+
+## Markdown Preview
+In a Markdown (`.md`) file, press **F5** or **Ctrl+Shift+V** (or View > Markdown Preview) to
+see the formatted page beside your text. It updates as you type and scrolls along with the
+editor.
+- **Supported:**
+  - headings and paragraphs
+  - **bold**, *italic*, ~~strikethrough~~ and `code`
+  - code blocks, quotes, nested lists, `- [ ]` checkboxes and tables
+  - `---` lines, links and PNG/GIF images
+- **Links:** click one, or press Enter on it. Web links open in your browser, `#heading` links
+  jump within the page, and links to other files open them in PyEditor.
+- **Open in Browser** (top of the preview) shows the same page in your web browser. It
+  reloads every time you save, shows web images, and works with screen readers.
+- **Safe for files you download:** HTML written inside the Markdown is shown as text and
+  never run. Links can only go to web pages, email addresses, headings or nearby files.
 
 ## The GIT tab
 The bottom panel's **GIT** tab works with the folder you have open (File > Open Folder…):
@@ -272,7 +288,7 @@ Rules for the map:
 - Each lesson is small enough for one sitting and builds only on earlier lessons.
 - Use only what runs in PyEditor: [for Python: the standard library and input() / for
   JavaScript: Node.js scripts or a web page / for HTML and CSS: pages I view with Live
-  Preview / for Markdown: .md files I write and read in the editor (there's no preview)].
+  Preview / for Markdown: .md files I view with Markdown Preview (Ctrl+Shift+V)].
 - After the map, add exactly these two lines:
 ## Progress
 Next: Lesson 1.1
@@ -361,6 +377,7 @@ Edit > **Tab Expands Snippets**.
 | Ctrl+Shift+U / Ctrl+Shift+M / Ctrl+Shift+G | Go to Output / Debugger / Git |
 | Ctrl+Alt+A | Read Aloud on/off (see Accessibility) |
 | F1 | Keyboard help |
+| Ctrl+Shift+V | Markdown Preview (in a `.md` file) |
 
 ## Your files
 Everything you can customize lives in `~/.config/pyeditor/`:
@@ -386,6 +403,7 @@ gitpanel.py                 the GIT tab
 coursepanel.py              the COURSE section of the sidebar
 terminalpanel.py            the TERMINAL tab
 accessibility.py            Read Aloud and keyboard access
+mdpreview.py                the Markdown Preview
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained

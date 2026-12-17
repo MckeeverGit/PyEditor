@@ -98,6 +98,7 @@ class TerminalPanel:
         t.bind("<Control-d>", lambda e: (self._send("\x04"), "break")[1])
         t.bind("<Control-l>", lambda e: (self.clear(), "break")[1])
         t.bind("<Control-v>", self._paste)
+        t.bind("<Control-V>", self._paste)       # Ctrl+Shift+V, like other terminals
         t.bind("<<Paste>>", self._paste)
         t.bind("<Home>", self._home)
         t.bind("<Configure>", lambda e: self._resize())
