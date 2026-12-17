@@ -61,7 +61,7 @@ from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
 
 APP_NAME = "PyEditor"
-APP_VERSION = "0.7.0"
+APP_VERSION = "0.7.1"
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".config", "pyeditor.json")
 CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "pyeditor")
 THEMES_DIR = os.path.join(CONFIG_DIR, "themes")
@@ -4163,7 +4163,7 @@ def setup(editor):
 
 # ---------------------------------------------------------------- splash screen
 DESIGNER = "William McKeever"
-SPLASH_MS = 900  # how long the splash screen stays up (just under a second)
+SPLASH_MS = 1100  # how long the splash screen stays up (1.1 seconds)
 ICON_PNG = os.path.join(APP_DIR, "data", "pyeditor.png")
 ICON_DIR = os.path.join(APP_DIR, "data", "icons", "hicolor")
 

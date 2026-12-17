@@ -14,5 +14,8 @@
     Claude panel for help while you learn.</p>
   </description>
   <content_rating type="oars-1.1"/>
-  <releases><release version="0.7.0" date="2026-12-17"/></releases>
+  <releases>
+    <release version="0.7.1" date="2026-12-18"/>
+    <release version="0.7.0" date="2026-12-17"/>
+  </releases>
 </component>

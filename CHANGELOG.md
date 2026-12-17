@@ -5,6 +5,11 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-18
+
+### Changed
+- The splash screen stays up for 1.1 seconds.
+
 ### Security
 - **Live preview** no longer serves hidden files or folders (`.git`, `.env`, `.ssh`, ...), files
   made for secrets (keys, credentials), anything a link points to outside the website's
