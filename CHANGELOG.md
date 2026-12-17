@@ -19,7 +19,8 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   from one shared file list. They go in `dist/`.
 - **TERMINAL tab** (Ctrl+` or Run > Terminal): a real shell in the bottom panel, opened in the
   project folder, for git, pip and anything else. Ctrl+C stops a command, ↑/↓ recall
-  earlier ones, password prompts are hidden, and `git commit` without `-m` explains what to
+  earlier ones at the prompt (and the arrow keys reach running programs, for menus like
+  `gh auth login`), password prompts are hidden, and `git commit` without `-m` explains what to
   do instead of hanging. New file `terminalpanel.py`.
 - **On a Mac:** ⌘ works for the keyboard shortcuts, files open from Finder, and ⌘Q asks
   about unsaved changes.

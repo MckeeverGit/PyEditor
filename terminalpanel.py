@@ -89,8 +89,10 @@ class TerminalPanel:
         t.bind("<Return>", self._enter)
         t.bind("<KP_Enter>", self._enter)
         t.bind("<BackSpace>", self._backspace)
-        t.bind("<Up>", lambda e: self._history_move(-1))
-        t.bind("<Down>", lambda e: self._history_move(1))
+        t.bind("<Up>", lambda e: self._arrow("A") or self._history_move(-1))
+        t.bind("<Down>", lambda e: self._arrow("B") or self._history_move(1))
+        t.bind("<Left>", lambda e: self._arrow("D"))
+        t.bind("<Right>", lambda e: self._arrow("C"))
         t.bind("<Tab>", lambda e: "break")
         t.bind("<Control-c>", self._ctrl_c)
         t.bind("<Control-d>", lambda e: (self._send("\x04"), "break")[1])
@@ -297,6 +299,30 @@ class TerminalPanel:
         self._send(line + "\n")
         self.text.see("end")
         return "break"
+
+    def program_running(self):
+        """True while a program (not the shell's own prompt) is in the foreground."""
+        if self.fd is None or not self.running():
+            return False
+        try:
+            fg = os.tcgetpgrp(self.fd)
+        except OSError:
+            return False
+        if IN_FLATPAK:        # the shell runs on the host; we only see flatpak-spawn
+            try:
+                lflag = termios.tcgetattr(self.fd)[3]
+            except (termios.error, OSError):
+                return False
+            return not (lflag & termios.ICANON) and not self.typed()
+        return fg != self.proc.pid
+
+    def _arrow(self, code):
+        """Arrow keys go to a running program (menus like `gh auth login`); at the shell's
+        prompt, Up/Down recall earlier commands and Left/Right move in your line."""
+        if self.program_running() and not self.typed():
+            self._send("\x1b[" + code)
+            return "break"
+        return None
 
     def _history_move(self, step):
         if not self._history:
