@@ -121,6 +121,7 @@ Settings (theme, font, size, author name) are saved in `~/.config/pyeditor.json`
 ```
 pyeditor.py                 the app
 claude_panel.py             the Claude chat panel (sign-in, chat, code insert)
+CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained
 theme-template.json         starting point for a new theme
