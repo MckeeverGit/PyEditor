@@ -6,6 +6,10 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 ## [Unreleased]
 
 ### Added
+- **New logo and app icon** (designed by William McKeever): the splash screen shows the
+  logo (with dark "Editor" lettering on light themes), and the window, taskbar, app menu
+  and App Center use the new icon in every size from 16 to 512 pixels. The README opens
+  with the logo too. Replaces the old SVG icon.
 - **Python code warnings** from Ruff while you type: unused imports and variables, names
   that aren't defined (typos that would crash), and more, in plain words, in the gutter and
   the Debugger. Edit > Python Code Warnings (Ruff) turns them off. Ruff installs itself

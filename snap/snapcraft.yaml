@@ -23,7 +23,7 @@ description: |
     (needs a Claude Console account; usage is pay-as-you-go)
 grade: stable
 confinement: strict
-icon: snap/gui/pyeditor.svg
+icon: snap/gui/pyeditor.png
 
 platforms:
   amd64:
@@ -66,6 +66,11 @@ parts:
       gitpanel.py: opt/pyeditor/gitpanel.py
       coursepanel.py: opt/pyeditor/coursepanel.py
       data/pyeditor.png: opt/pyeditor/data/pyeditor.png
+      data/splash-logo.png: opt/pyeditor/data/splash-logo.png
+      data/splash-logo@2x.png: opt/pyeditor/data/splash-logo@2x.png
+      data/splash-logo-light.png: opt/pyeditor/data/splash-logo-light.png
+      data/splash-logo-light@2x.png: opt/pyeditor/data/splash-logo-light@2x.png
+      data/icons: opt/pyeditor/data/icons
       EXTENSIONS.md: opt/pyeditor/EXTENSIONS.md
       HOW-TO-CHANGE-THEMES.txt: opt/pyeditor/HOW-TO-CHANGE-THEMES.txt
       theme-template.json: opt/pyeditor/theme-template.json

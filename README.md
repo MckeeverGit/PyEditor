@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="data/pyeditor-logo.png">
+    <img src="data/pyeditor-logo-light.png" alt="PyEditor" width="300">
+  </picture>
+</p>
+
 # PyEditor
 
 A simple IDE for Python, HTML, CSS, and JS.

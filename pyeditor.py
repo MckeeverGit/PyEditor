@@ -4079,6 +4079,32 @@ def setup(editor):
 DESIGNER = "William McKeever"
 SPLASH_MS = 900  # how long the splash screen stays up (just under a second)
 ICON_PNG = os.path.join(APP_DIR, "data", "pyeditor.png")
+ICON_DIR = os.path.join(APP_DIR, "data", "icons", "hicolor")
+
+
+def splash_logo_path(light):
+    """The logo for the splash: dark "Editor" text on light themes, white on dark ones,
+    and the sharper double-size version on high-resolution screens."""
+    name = "splash-logo" + ("-light" if light else "") + ("@2x" if UI_SCALE >= 1.5 else "")
+    return os.path.join(APP_DIR, "data", name + ".png")
+
+
+def set_window_icon(root):
+    """Give the window (and the taskbar) the app icon, in several sizes."""
+    icons = []
+    for n in (16, 32, 48, 64, 128, 256):
+        path = os.path.join(ICON_DIR, f"{n}x{n}", "apps", "pyeditor.png")
+        try:
+            icons.append(tk.PhotoImage(master=root, file=path))
+        except tk.TclError:
+            pass
+    if not icons:
+        try:
+            icons = [tk.PhotoImage(master=root, file=ICON_PNG)]
+        except tk.TclError:
+            return
+    root.iconphoto(True, *reversed(icons))
+    root._icons = icons   # keep them alive
 QUOTES = [
     "Every expert was once a beginner.",
     "Bugs aren't failures. They're clues.",
@@ -4104,13 +4130,13 @@ def show_splash(root):
     except Exception:
         theme = None
     t = THEMES.get(theme) or THEMES[DEFAULT_THEME["dark"]]
+    set_window_icon(root)
     try:
-        icon = tk.PhotoImage(master=root, file=ICON_PNG)   # 192x192
-        root.iconphoto(True, icon)                         # also the window's icon
-        icon = icon.subsample(max(1, round(icon.width() / px(96))))
+        logo = tk.PhotoImage(master=root, file=splash_logo_path(t.get("mode") == "light"))
     except tk.TclError:
-        icon = None
-    w, h = px(560), px(370) if icon else px(310)
+        logo = None
+    w = px(560)
+    h = (px(26) + logo.height() + px(170)) if logo else px(310)
     sp = tk.Toplevel(root)
     sp.overrideredirect(True)
     try:
@@ -4127,18 +4153,18 @@ def show_splash(root):
     mono = next((f for f in ("JetBrains Mono", "Fira Code", "DejaVu Sans Mono", "Ubuntu Mono")
                  if f in tkfont.families()), "TkFixedFont")
     c.create_rectangle(0, 0, w, px(6), fill=t["defname"], width=0)
-    if icon:
-        c.create_image(w // 2, px(26), image=icon, anchor="n")
-        c.image = icon  # keep a reference so Tk doesn't drop the picture
-        top = px(26) + icon.height() + px(10)
+    if logo:
+        c.create_image(w // 2, px(22), image=logo, anchor="n")   # the logo says "PyEditor"
+        c.image = logo  # keep a reference so Tk doesn't drop the picture
+        top = px(22) + logo.height() + px(6)
     else:
         c.create_text(w // 2, px(78), text="</>", fill=t["defname"], font=(mono, 22, "bold"))
-        top = px(104)
-    c.create_text(w // 2, top, text=APP_NAME, fill=t["fg"], font=(family, 30, "bold"),
-                  anchor="n")
-    c.create_text(w // 2, top + px(52), text="a simple, friendly code editor",
+        c.create_text(w // 2, px(104), text=APP_NAME, fill=t["fg"], font=(family, 30, "bold"),
+                      anchor="n")
+        top = px(156)
+    c.create_text(w // 2, top, text="a simple, friendly code editor",
                   fill=t["gutter_fg"], font=(family, 11), anchor="n")
-    c.create_text(w // 2, top + px(104), text=f"“{random.choice(QUOTES)}”", fill=t["string"],
+    c.create_text(w // 2, top + px(56), text=f"“{random.choice(QUOTES)}”", fill=t["string"],
                   font=(family, 13, "italic"), width=w - px(80), justify="center")
     c.create_text(w // 2, h - px(26), text=f"Designed by {DESIGNER}",
                   fill=t["gutter_fg"], font=(family, 10))

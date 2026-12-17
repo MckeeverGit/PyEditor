@@ -5,18 +5,20 @@
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APPS="$HOME/.local/share/applications"
-ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
+ICONS="$HOME/.local/share/icons/hicolor"
 BIN="$HOME/.local/bin"
 
 mkdir -p "$APPS" "$ICONS" "$BIN"
 chmod +x "$HERE/pyeditor.py"
 ln -sf "$HERE/pyeditor.py" "$BIN/pyeditor"
-cp "$HERE/data/pyeditor.svg" "$ICONS/pyeditor.svg"
+# the app icon in every size the desktop uses (16x16 ... 512x512)
+cp -r "$HERE/data/icons/hicolor/." "$ICONS/"
+rm -f "$ICONS/scalable/apps/pyeditor.svg"   # the old icon, from before the new logo
 sed "s|^Exec=.*|Exec=\"$HERE/pyeditor.py\" %F|" "$HERE/data/pyeditor.desktop" > "$APPS/pyeditor.desktop"
 chmod +x "$APPS/pyeditor.desktop"
 
 update-desktop-database "$APPS" 2>/dev/null || true
-gtk-update-icon-cache -f -t "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
+gtk-update-icon-cache -f -t "$ICONS" 2>/dev/null || true
 echo "PyEditor installed. Find it in your app menu, or type: pyeditor"
 
 # Claude panel: Anthropic's library plus keyring (which keeps API keys encrypted), and
