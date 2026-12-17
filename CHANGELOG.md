@@ -5,6 +5,8 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-17
+
 ### Added
 - Accessibility (see the README's Accessibility section):
   - Three high-contrast themes: High Contrast (dark), High Contrast (light) and
@@ -21,7 +23,7 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Raised low-contrast colors in every built-in theme to at least 4.5:1 (WCAG AA):
   comments, line numbers, and some Paper and Sepia syntax colors.
 
-## [0.7.1] - 2026-12-18
+## [0.7.1] - 2026-12-17
 
 ### Changed
 - The splash screen stays up for 1.1 seconds.

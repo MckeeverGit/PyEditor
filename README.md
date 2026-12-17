@@ -24,13 +24,13 @@ built-in Claude chat panel. Built on Python's standard library (tkinter); the Cl
 adds Anthropic's `anthropic` library, which PyEditor installs for you.
 
 ## Download
-Get the installer for your computer (version 0.7.1):
+Get the installer for your computer (version 0.7.2):
 
 | Computer | Download | Then |
 |---|---|---|
-| Ubuntu / Debian | [pyeditor_0.7.1_all.deb](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.1/pyeditor_0.7.1_all.deb) | `sudo apt install ./pyeditor_0.7.1_all.deb` |
-| Any Linux with Flatpak | [PyEditor-0.7.1.flatpak](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.1/PyEditor-0.7.1.flatpak) | `flatpak install --user PyEditor-0.7.1.flatpak` |
-| Mac (macOS 11 or newer) | [PyEditor-0.7.1-mac.zip](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.1/PyEditor-0.7.1-mac.zip) | unzip, drag **PyEditor.app** to Applications |
+| Ubuntu / Debian | [pyeditor_0.7.2_all.deb](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.2/pyeditor_0.7.2_all.deb) | `sudo apt install ./pyeditor_0.7.2_all.deb` |
+| Any Linux with Flatpak | [PyEditor-0.7.2.flatpak](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.2/PyEditor-0.7.2.flatpak) | `flatpak install --user PyEditor-0.7.2.flatpak` |
+| Mac (macOS 11 or newer) | [PyEditor-0.7.2-mac.zip](https://github.com/MckeeverGit/PyEditor/releases/download/v0.7.2/PyEditor-0.7.2-mac.zip) | unzip, drag **PyEditor.app** to Applications |
 
 All versions: [Releases](https://github.com/MckeeverGit/PyEditor/releases). See
 [Installing on other computers](#installing-on-other-computers) for what each one needs.
@@ -48,8 +48,8 @@ Build the installers from this folder; they land in `dist/`:
 
 | Computer | Build it with | Install it there |
 |---|---|---|
-| Ubuntu / Debian | `sh packaging/build-deb.sh` | `sudo apt install ./pyeditor_0.7.1_all.deb` |
-| Any Linux with Flatpak | `sh packaging/build-flatpak.sh` (first build takes several minutes) | `flatpak install --user PyEditor-0.7.1.flatpak` |
+| Ubuntu / Debian | `sh packaging/build-deb.sh` | `sudo apt install ./pyeditor_0.7.2_all.deb` |
+| Any Linux with Flatpak | `sh packaging/build-flatpak.sh` (first build takes several minutes) | `flatpak install --user PyEditor-0.7.2.flatpak` |
 | Mac (macOS 11 or newer) | `sh packaging/build-mac.sh` | unzip, drag **PyEditor.app** to Applications |
 
 - **.deb:** apt also installs Python's Tk support if it's missing. Remove it with
