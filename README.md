@@ -52,8 +52,9 @@ Build the installers from this folder; they land in `dist/`:
 | Any Linux with Flatpak | `sh packaging/build-flatpak.sh` (first build takes several minutes) | `flatpak install --user PyEditor-0.7.2.flatpak` |
 | Mac (macOS 11 or newer) | `sh packaging/build-mac.sh` | unzip, drag **PyEditor.app** to Applications |
 
-- **.deb:** apt also installs Python's Tk support if it's missing. Remove it with
-  `sudo apt remove pyeditor`.
+- **.deb:** for Ubuntu 22.04 or newer and the systems built on it (Pop!_OS, Linux Mint,
+  Zorin, elementary): it needs Python 3.10 or newer. apt also installs Python's Tk support
+  if it's missing. Remove it with `sudo apt remove pyeditor`.
 - **Flatpak:** the computer needs Flathub (`flatpak remote-add --if-not-exists flathub
   https://dl.flathub.org/repo/flathub.flatpakrepo`) so it can fetch the runtime. The GIT
   tab, the terminal and the Ubuntu file chooser use the computer's own git, shell and
@@ -568,7 +569,9 @@ PyEditor is meant to be usable by everyone. Here's what works today, and what do
 
 **High-contrast themes.** Theme > High Contrast (dark), High Contrast (light) and High Contrast
 Yellow (dark). Every color in them is at least 7:1 against the background (WCAG AAA). Every
-color in the other built-in themes is at least 4.5:1 (WCAG AA). Ctrl+Plus makes all text bigger.
+color in the other built-in themes, including One Dark Pro and Monokai, is at least 4.5:1
+(WCAG AA).
+Ctrl+Plus makes all text bigger.
 
 **Not color alone.** Errors show ✖ and warnings show ▲ in the line numbers. Error lines are
 underlined as well as tinted. The status bar says "Error:" or "Warning:", and the Stop button
@@ -645,3 +648,13 @@ as anything you pass on stays under the same license, with its source code. See
 [LICENSE](LICENSE) for the full terms.
 
 Copyright © 2026 William McKeever
+
+**Credits.** The One Dark Pro theme's colors come from
+[One Dark Pro](https://github.com/Binaryify/OneDark-Pro) for VS Code, Copyright (c) 2013-2022
+Binaryify, used under the MIT License. The Monokai theme's colors come from the Monokai theme
+built into [VS Code](https://github.com/microsoft/vscode/tree/main/extensions/theme-monokai),
+Copyright (c) Microsoft Corporation, MIT License (itself based on
+[Colorsublime-Themes](https://github.com/Colorsublime/Colorsublime-Themes); Monokai was
+created by Wimer Hazenberg). In both, a few colors are a shade lighter in PyEditor so every
+color reads at 4.5:1 or better. PyEditor's Monokai is the classic scheme, not the paid
+Monokai Pro.

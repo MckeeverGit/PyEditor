@@ -44,7 +44,29 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   - Raw HTML is never run, and only web, email, heading and file links work.
 - The TERMINAL tab also pastes with Ctrl+Shift+V, like other terminals.
 
+- Theme > One Dark Pro (dark): the colors of the popular VS Code theme (MIT License,
+  credit in the README), with comments, panel text and errors a shade lighter for
+  readability.
+- Theme > Monokai (dark): the classic Monokai colors, from VS Code's built-in Monokai theme
+  (MIT License, credit in the README). Keywords, comments and errors are a shade lighter
+  and the current-line highlight a shade darker, for readability.
+
+### Fixed
+- Typing in long files no longer stalls: coloring the code and drawing the minimap after
+  each pause took about 2.5 seconds on a 2,700-line file and now takes about 0.3 seconds.
+- Right-click and Insert menus open faster and no longer pile up hidden copies of
+  themselves each time they open.
+- Menus, suggestions and hover help close when PyEditor is minimized or you switch to
+  another app, and clicking elsewhere closes an open menu (on Linux they could stay on
+  screen).
+- Works on Python 3.10 and 3.11 again (Ubuntu 22.04, Pop!_OS 22.04): empty menus and the
+  new Insert menu stopped PyEditor from starting, built-in help showed no signatures, and
+  help opened under the mouse could close at once.
+- Help and suggestion pop-ups never take your typing, even where focus follows the mouse.
+- The Command Palette marks the current choice in lists like Auto Save, Theme and Language.
+
 ### Changed
+- The .deb installer now asks for Python 3.10 or newer (the oldest version tested).
 - Opening a file while PyEditor is already open adds it as a tab instead of starting a
   second window (`pyeditor --new-window` still starts one).
 - Ctrl+S on a file with nothing new to save says "Already saved" instead of writing it again.

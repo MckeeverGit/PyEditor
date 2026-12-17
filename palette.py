@@ -83,6 +83,13 @@ class CommandPalette:
                 except tk.TclError:
                     on = False
                 name += "  (on)" if on else "  (off)"
+            elif kind == "radiobutton":          # one of several choices: mark the current one
+                try:
+                    if str(menu.tk.globalgetvar(menu.entrycget(i, "variable"))) == \
+                            str(menu.entrycget(i, "value")):
+                        name += "  (chosen)"
+                except tk.TclError:
+                    pass
             items.append((name, acc, menu, i))
         win = tk.Toplevel(app.root)
         self.win = win

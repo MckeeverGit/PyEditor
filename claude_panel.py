@@ -599,7 +599,10 @@ class ClaudePanel:
     # ------------------------------------------------------------ settings menu
     def show_menu(self):
         m = self.menu
-        m.delete(0, "end")
+        try:
+            m.delete(0, "end")
+        except tk.TclError:          # an empty menu, on Python 3.10/3.11
+            pass
         m.add_command(label="Model:", state="disabled")
         for mid, label, *_ in MODELS:
             m.add_radiobutton(label="   " + label, value=mid, variable=self.model_var,
@@ -632,10 +635,7 @@ class ClaudePanel:
         m.add_command(label="Open Claude Console (credit & usage)",
                       command=lambda: webbrowser.open(CONSOLE_URL))
         x, y = self.gear.winfo_rootx(), self.gear.winfo_rooty() + self.gear.winfo_height()
-        try:
-            m.tk_popup(x, y)
-        finally:
-            m.grab_release()
+        self.app.popup_menu(m, x, y)
 
     def set_model(self):
         self.model = self.model_var.get()
@@ -1158,10 +1158,7 @@ class ClaudePanel:
             return
         m = tk.Menu(self.frame, tearoff=0)
         self._fill_chats_menu(m)
-        try:
-            m.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
-        finally:
-            m.grab_release()
+        self.app.popup_menu(m, anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
 
     # learning notes ------------------------------------------------------
     def set_notes_path(self, path, save=True):

@@ -160,6 +160,36 @@ THEMES = {
         "comment": "#6f85a7", "number": "#ffc27a", "defname": "#82b4ff",
         "decorator": "#ffd866", "self": "#ff8a8a",
     },
+    # One Dark Pro, from the VS Code theme by Binaryify (MIT License,
+    # https://github.com/Binaryify/OneDark-Pro). Tk has no see-through colors, so the
+    # selection is its color blended over the background. Comments, panel text and errors
+    # are a shade lighter than the original so every color reaches 4.5:1 (WCAG AA), as
+    # the README promises for the built-in themes.
+    "One Dark Pro (dark)": {
+        "mode": "dark",
+        "bg": "#282c34", "fg": "#abb2bf", "cursor": "#528bff",
+        "select": "#404859", "gutter_bg": "#21252b", "gutter_fg": "#9599a1",
+        "current_line": "#2c313c", "output_bg": "#282c34", "output_fg": "#abb2bf",
+        "error": "#e37981", "bracket_match": "#515a6b",
+        "keyword": "#c678dd", "builtin": "#56b6c2", "string": "#98c379",
+        "comment": "#9599a1", "number": "#d19a66", "defname": "#61afef",
+        "decorator": "#e5c07b", "self": "#e5c07b",
+    },
+    # Classic Monokai (Wimer Hazenberg, 2006), from VS Code's built-in Monokai theme
+    # (MIT License, Copyright (c) Microsoft Corporation; based on Colorsublime-Themes).
+    # Selection blended to a solid color; the current-line shade is a little darker and
+    # keywords, comments, errors and panel text a little lighter so every color reaches
+    # 4.5:1 (WCAG AA), as the README promises for the built-in themes.
+    "Monokai (dark)": {
+        "mode": "dark",
+        "bg": "#272822", "fg": "#f8f8f2", "cursor": "#f8f8f0",
+        "select": "#575a5a", "gutter_bg": "#1e1f1c", "gutter_fg": "#979791",
+        "current_line": "#2f3029", "output_bg": "#272822", "output_fg": "#f8f8f2",
+        "error": "#f66868", "bracket_match": "#49483e",
+        "keyword": "#fb5e97", "builtin": "#66d9ef", "string": "#e6db74",
+        "comment": "#9b9886", "number": "#ae81ff", "defname": "#a6e22e",
+        "decorator": "#fd971f", "self": "#fd971f",
+    },
     "Snow (light)": {
         "mode": "light",
         "bg": "#ffffff", "fg": "#1f2328", "cursor": "#1f2328",
@@ -1196,7 +1226,10 @@ class SplitView(tk.Frame):
 
     def _fill_menu(self):
         m = self.pick_menu
-        m.delete(0, "end")
+        try:
+            m.delete(0, "end")
+        except tk.TclError:          # an empty menu, on Python 3.10/3.11
+            pass
         for d in self.app.docs:
             m.add_command(label=("● " if d.modified else "   ") + d.name,
                           command=lambda d=d: self.show(d))
@@ -1251,6 +1284,25 @@ class SplitView(tk.Frame):
             g.redraw()
 
 
+def menu_last(m):
+    """Index of a menu's last item, or None when it's empty. (On Python 3.10/3.11 asking an
+    empty menu raises an error instead of answering None.)"""
+    try:
+        return m.index("end")
+    except tk.TclError:
+        return None
+
+
+def line_starts(src):
+    """Character offset where each line starts."""
+    starts, pos = [0], 0
+    while True:
+        pos = src.find("\n", pos) + 1
+        if not pos:
+            return starts
+        starts.append(pos)
+
+
 class Minimap(tk.Canvas):
     """A tiny zoomed-out picture of the whole file. Click or drag to jump."""
     def __init__(self, master, doc):
@@ -1282,31 +1334,7 @@ class Minimap(tk.Canvas):
         w = self.WIDTH - px(4)
         dim = blend(self, t["fg"], t["bg"], 0.45)
         if n <= 8000:
-            for i, line in enumerate(lines):
-                y = i * lh
-                for m in re.finditer(r"\S+", line):
-                    x0 = x_off + m.start() * cw
-                    if x0 >= w:
-                        break
-                    self.create_rectangle(x0, y, min(x_off + m.end() * cw, w), y + bar,
-                                          fill=dim, width=0)
-            if len(src) < 400_000:
-                starts, pos = [], 0
-                for line in lines:
-                    starts.append(pos)
-                    pos += len(line) + 1
-                for kind, s, e in tokenize(self.doc.lang, src):
-                    ln = bisect.bisect_right(starts, s) - 1
-                    while s < e and ln < n:
-                        line_end = starts[ln] + len(lines[ln])
-                        seg_end = min(e, line_end)
-                        x0 = x_off + (s - starts[ln]) * cw
-                        x1 = x_off + (seg_end - starts[ln]) * cw
-                        if seg_end > s and x0 < w:
-                            self.create_rectangle(x0, ln * lh, min(x1, w), ln * lh + bar,
-                                                  fill=t[kind], width=0)
-                        ln += 1
-                        s = starts[ln] if ln < n else e
+            self.draw_picture(src, lines, t, dim, lh, bar, cw, x_off, w)
         for line in self.doc.warning_lines:
             self.create_rectangle(0, (line - 1) * lh, 3, (line - 1) * lh + max(lh, 2),
                                   fill=t["decorator"], width=0)
@@ -1314,6 +1342,62 @@ class Minimap(tk.Canvas):
             self.create_rectangle(0, (line - 1) * lh, self.WIDTH, (line - 1) * lh + max(lh, 2),
                                   fill=t["error"], width=0)
         self.draw_viewport()
+
+    def draw_picture(self, src, lines, t, dim, lh, bar, cw, x_off, w):
+        """Paint the text as colored bars into one image (thousands of separate canvas
+        shapes made redrawing slow in long files)."""
+        W = int(w)
+        H = max(1, min(int(len(lines) * lh) + 2, max(1, self.winfo_height())))
+        rows = {}           # pixel row -> list of colors
+        bg = self.cget("bg")
+
+        def paint(ln, c0, c1, color):
+            x0, x1 = int(x_off + c0 * cw), min(int(x_off + c1 * cw + 0.999), W)
+            if x0 >= x1:
+                return
+            y0 = int(ln * lh)
+            for y in range(y0, min(max(int(ln * lh + bar), y0 + 1), H)):
+                row = rows.get(y)
+                if row is None:
+                    row = rows[y] = [bg] * W
+                row[x0:x1] = [color] * (x1 - x0)
+        nonspace = re.compile(r"\S+")
+        # in long files several lines share one pixel row: draw just one of them
+        keep, last_y = set(), -1
+        for i in range(len(lines)):
+            y = int(i * lh)
+            if y != last_y:
+                keep.add(i)
+                last_y = y
+        for i, line in enumerate(lines):
+            if i not in keep:
+                continue
+            for m in nonspace.finditer(line):
+                if x_off + m.start() * cw >= W:
+                    break
+                paint(i, m.start(), m.end(), dim)
+        if len(src) < 400_000:
+            starts = line_starts(src)
+            n = len(lines)
+            cached = getattr(self.doc, "_tokens", None)
+            toks = cached[1] if cached and cached[0] == src else tokenize(self.doc.lang, src)
+            for kind, s, e in toks:
+                ln = bisect.bisect_right(starts, s) - 1
+                if ln not in keep and (ln + 1 >= n or starts[ln + 1] >= e):
+                    continue
+                while s < e and ln < n:
+                    seg_end = min(e, starts[ln] + len(lines[ln]))
+                    if seg_end > s and ln in keep:
+                        paint(ln, s - starts[ln], seg_end - starts[ln], t[kind])
+                    ln += 1
+                    s = starts[ln] if ln < n else e
+        img = tk.PhotoImage(master=self, width=W, height=H)
+        blank = "{" + " ".join([bg] * W) + "}"
+        data = " ".join(["{" + " ".join(rows[y]) + "}" if y in rows else blank
+                         for y in range(H)])
+        img.put(data)              # the whole picture in one call
+        self._img = img            # keep a reference, or Tk drops the picture
+        self.create_image(0, 0, image=img, anchor="nw")
 
     def draw_viewport(self):
         self.delete("viewport")
@@ -1478,6 +1562,7 @@ class PyEditor:
         self._active_view = None          # the split view's text, while it has the focus
         multicursor.MultiCursor.install(self.root)
         self.root.bind("<FocusOut>", self._on_focus_out, add="+")
+        self.root.bind("<Unmap>", self.close_popups, add="+")        # minimized
         self.intel = intelui.CodeIntel(self)
         self.debug = debugpanel.Debug(self)
         self.palette = palette.CommandPalette(self)
@@ -3170,15 +3255,28 @@ class PyEditor:
             self.md_preview.schedule(doc)
         t = doc.text
         src = t.get("1.0", "end-1c")
-        for tag in TAGS:
-            t.tag_remove(tag, "1.0", "end")
-        for kind, s, e in tokenize(doc.lang, src):
-            t.tag_add(kind, f"1.0+{s}c", f"1.0+{e}c")
+        # One Tk call per color, with line.column positions worked out here: thousands
+        # of separate "1.0+Nc" calls made typing in long files freeze for seconds.
+        starts = line_starts(src)
+
+        def pos(off):
+            ln = bisect.bisect_right(starts, off) - 1
+            return f"{ln + 1}.{off - starts[ln]}"
+        raw = getattr(t, "_orig", str(t))      # skip the change-watching wrapper
+        ranges = {tag: [] for tag in TAGS}
+        toks = list(tokenize(doc.lang, src))
+        doc._tokens = (src, toks)            # the minimap reuses these
+        for kind, a, b in toks:
+            ranges.setdefault(kind, []).extend((pos(a), pos(b)))
         for i, (rx, *_rest) in enumerate(self._ext_rules):
-            t.tag_remove(f"ext{i}", "1.0", "end")
+            r = ranges.setdefault(f"ext{i}", [])
             for m in rx.finditer(src):
                 if m.end() > m.start():
-                    t.tag_add(f"ext{i}", f"1.0+{m.start()}c", f"1.0+{m.end()}c")
+                    r.extend((pos(m.start()), pos(m.end())))
+        for tag, spans in ranges.items():
+            t.tk.call(raw, "tag", "remove", tag, "1.0", "end")
+            if spans:
+                t.tk.call(raw, "tag", "add", tag, *spans)
         doc.gutter.redraw()
         if doc is self.doc:
             self.schedule_analysis()
@@ -3953,7 +4051,10 @@ class PyEditor:
 
     def fill_recent_menu(self):
         m = self.m_recent
-        m.delete(0, "end")
+        try:
+            m.delete(0, "end")
+        except tk.TclError:          # an empty menu, on Python 3.10/3.11
+            pass
         files = self.config.get("recent_files", [])[:10]
         folders = self.config.get("recent_folders", [])[:6]
         home = os.path.expanduser("~")
@@ -4038,9 +4139,11 @@ class PyEditor:
 
     def _on_focus_out(self, e):
         # FocusOut comes from every widget; act only when no PyEditor window has focus left
-        if self.config.get("auto_save") and self.config.get("auto_save_when") == "focus":
-            self.root.after(200, lambda: self.root.focus_get() is None
-                            and self.auto_save_on_leave())
+        def left():
+            if self.root.focus_get() is None:      # another app has focus now
+                self.close_popups()
+                self.auto_save_on_leave()
+        self.root.after(200, left)
 
     def save_command(self):
         """Save from the menu, toolbar or Ctrl+S. With nothing new to save, it says so
@@ -4741,7 +4844,7 @@ class PyEditor:
         m.configure(bg=t["gutter_bg"], fg=t["fg"], activebackground=t["select"],
                     activeforeground=t["fg"], selectcolor=t["fg"],
                     disabledforeground=t["gutter_fg"], bd=0)
-        last = m.index("end")
+        last = menu_last(m)
         for i in range(0 if last is None else last + 1):
             if m.type(i) == "cascade":
                 try:
@@ -4753,15 +4856,53 @@ class PyEditor:
         """Ctrl+I: the Insert menu, at the cursor."""
         insertmenu.popup_at_cursor(self, self.m_popins)
 
+    def popup_menu(self, m, x, y, entry=None):
+        """Open a pop-up menu. Clicking anywhere else, pressing Esc or minimizing closes it.
+        (On Linux the menu keeps hold of the mouse while open; letting go of it right away,
+        as Windows code does, left menus stranded on screen.)"""
+        self.close_popups()
+        self._posted_menu = m
+        try:
+            if entry is None:
+                m.tk_popup(x, y)
+            else:
+                m.tk_popup(x, y, entry)
+        finally:
+            if sys.platform in ("win32", "darwin"):    # there tk_popup waits until it closes
+                m.grab_release()
+
+    def close_popups(self, e=None):
+        """Close menus, the suggestion list and hover help (e.g. when PyEditor is minimized)."""
+        if e is not None and e.widget is not self.root:
+            return
+        m = getattr(self, "_posted_menu", None)
+        if m is not None:
+            self._posted_menu = None
+            try:
+                m.unpost()
+                for child in m.winfo_children():
+                    child.unpost()
+                m.grab_release()
+            except tk.TclError:
+                pass
+        intel = getattr(self, "intel", None)
+        if intel is not None:
+            intel.hide()
+            intel.hide_tip()
+
     def context_menu(self, e, t):
         """Right-click in the editor: Insert, and the usual Cut / Copy / Paste."""
         m = self.m_context
-        m.delete(0, "end")
+        try:
+            m.delete(0, "end")
+        except tk.TclError:          # an empty menu, on Python 3.10/3.11
+            pass
         if not t.tag_ranges("sel"):
             t.mark_set("insert", f"@{e.x},{e.y}")
-        sub = tk.Menu(m, tearoff=0)
-        insertmenu.fill(sub, self)
-        m.add_cascade(label="Insert", menu=sub)
+        if getattr(self, "m_ctx_ins", None) is None:
+            self.m_ctx_ins = tk.Menu(m, tearoff=0)
+        insertmenu.fill(self.m_ctx_ins, self)
+        m.add_cascade(label="Insert", menu=self.m_ctx_ins)
         m.add_separator()
         m.add_command(label="Cut", accelerator="Ctrl+X",
                       command=lambda: t.event_generate("<<Cut>>"))
@@ -4779,11 +4920,7 @@ class PyEditor:
                           command=lambda: self.intel.rename())
             m.add_command(label="Toggle Breakpoint", accelerator="F9",
                           command=self.toggle_breakpoint)
-        self.style_menu(m)
-        try:
-            m.tk_popup(e.x_root, e.y_root)
-        finally:
-            m.grab_release()
+        self.popup_menu(m, e.x_root, e.y_root)
         return "break"
 
     def run_tests(self):
@@ -4886,13 +5023,16 @@ class PyEditor:
 
     def build_theme_menu(self):
         m = self.m_theme
-        m.delete(0, "end")
+        try:
+            m.delete(0, "end")
+        except tk.TclError:          # an empty menu, on Python 3.10/3.11
+            pass
         groups = [("Built-in", BUILTIN_THEMES), ("Your themes", self.file_themes),
                   ("From extensions", self.ext_themes)]
         for title, table in groups:
             if not table:
                 continue
-            if m.index("end") is not None:
+            if menu_last(m) is not None:
                 m.add_separator()
             m.add_command(label=title, state="disabled")
             for mode in ("light", "dark"):
@@ -4945,7 +5085,10 @@ class PyEditor:
     # ---------------------------------------------------------- templates
     def build_templates_menu(self):
         m = self.m_tmpl
-        m.delete(0, "end")
+        try:
+            m.delete(0, "end")
+        except tk.TclError:          # an empty menu, on Python 3.10/3.11
+            pass
         files = sorted(glob.glob(os.path.join(TEMPLATES_DIR, "*.*")), key=str.lower)
         files = [f for f in files if not os.path.basename(f).startswith("_")
                  and os.path.splitext(f)[1].lower() in EXT_LANG]
@@ -5166,7 +5309,10 @@ class PyEditor:
 
     def build_extensions_menu(self):
         m = self.m_ext
-        m.delete(0, "end")
+        try:
+            m.delete(0, "end")
+        except tk.TclError:          # an empty menu, on Python 3.10/3.11
+            pass
         for sm in self._ext_submenus:
             self.menus.remove(sm)
             sm.destroy()

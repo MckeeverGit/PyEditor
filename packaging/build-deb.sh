@@ -34,7 +34,7 @@ Version: $VERSION
 Section: devel
 Priority: optional
 Architecture: all
-Depends: python3 (>= 3.8), python3-tk
+Depends: python3 (>= 3.10), python3-tk
 Recommends: git, zenity, python3-pip
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Maintainer: William McKeever <william.mckeever@proton.me>

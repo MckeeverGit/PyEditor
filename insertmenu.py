@@ -89,8 +89,8 @@ PYTHON = [
 
 
 def fill(menu, app):
-    """(Re)build an Insert menu for the current file's language."""
-    menu.delete(0, "end")
+    """Build an Insert menu for the current file's language. It's built once per language
+    and reused: new menu windows are slow to appear on some desktops (Wayland)."""
     doc = app.doc
     lang = doc.lang if doc else "python"
     if doc:
@@ -98,6 +98,15 @@ def fill(menu, app):
             lang = app.snippets.lang_at(app.text, doc.lang)
         except Exception:        # noqa: BLE001
             pass
+    if getattr(menu, "_insert_lang", None) == lang:
+        return
+    menu._insert_lang = lang
+    try:
+        menu.delete(0, "end")
+    except tk.TclError:          # an empty menu, on Python 3.10/3.11
+        pass
+    for child in list(menu.winfo_children()):     # the old submenus
+        child.destroy()
     if lang == "python":
         for group, items in PYTHON:
             sub = tk.Menu(menu, tearoff=0)
@@ -148,7 +157,4 @@ def popup_at_cursor(app, menu):
     box = t.bbox("insert") or (0, 0, 0, 0)
     x = t.winfo_rootx() + box[0]
     y = t.winfo_rooty() + box[1] + box[3]
-    try:
-        menu.tk_popup(x, y, 0)
-    finally:
-        menu.grab_release()
+    app.popup_menu(menu, x, y, 0)

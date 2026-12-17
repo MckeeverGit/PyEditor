@@ -85,7 +85,9 @@ def required_params(item):
         else:
             cur += ch
     names = []
-    for p in out:
+    for k, p in enumerate(out):
+        if k + 1 < len(out) and out[k + 1] in ("...", "…"):
+            break        # "value, ..." in older Pythons' docs: any number, even none
         if not p or p in ("/", "*") or p.startswith("*") or "=" in p:
             if p == "*":
                 break                          # what follows is keyword-only, optional or not
@@ -154,7 +156,7 @@ class CodeIntel:
         t.bind("<Destroy>", lambda e: self.docs.pop(str(t), None) if e.widget is t else None,
                add="+")
         t.bind("<Motion>", lambda e: self.on_motion(doc, t, e), add="+")
-        t.bind("<Leave>", lambda e: self.hide_tip(), add="+")
+        t.bind("<Leave>", self.on_leave, add="+")
         t.bind("<Button>", lambda e: (self.hide(), self.hide_tip()), add="+")
         t.bind("<FocusOut>", lambda e: self.app.root.after(120, self._focus_gone), add="+")
         click = "<Command-Button-1>" if self.app.root.tk.call("tk", "windowingsystem") == \
@@ -368,6 +370,7 @@ class CodeIntel:
             win = tk.Toplevel(self.app.root)
             win.withdraw()
             win.overrideredirect(True)
+            self._keep_keys_in_editor(win)
             win.configure(bg=accent, padx=1, pady=1)
             box = tk.Frame(win, bg=bg)
             box.pack(fill="both", expand=True)
@@ -606,6 +609,7 @@ class CodeIntel:
         win = tk.Toplevel(self.app.root)
         win.withdraw()
         win.overrideredirect(True)
+        self._keep_keys_in_editor(win)
         win.configure(bg=accent, padx=1, pady=1)
         box = tk.Frame(win, bg=bg, padx=8, pady=6)
         box.pack(fill="both", expand=True)
@@ -635,6 +639,30 @@ class CodeIntel:
         win.keyboard = keyboard           # any key closes it
         if keyboard:
             self.app.announce(f"{head}. {kind}. {where} {body[:400]}")
+
+    def _keep_keys_in_editor(self, win):
+        """Pop-ups never keep the keyboard: on desktops where focus follows the mouse, one
+        that opens under the pointer would otherwise take your typing."""
+        def back(_e):
+            t = self.app.text if self.app.doc else None
+            if t is not None and t.winfo_exists():
+                t.focus_set()
+        win.bind("<FocusIn>", back)
+
+    def on_leave(self, e):
+        """The mouse left the editor: close hover help, unless Ctrl+K opened it or the
+        mouse only moved onto the help itself (it can open under the pointer)."""
+        tip = self.tip
+        if tip is not None:
+            if getattr(tip, "keyboard", False):
+                return
+            try:
+                over = tip.winfo_containing(e.x_root, e.y_root)
+            except (tk.TclError, KeyError):
+                over = None
+            if over is not None and str(over).startswith(str(tip)):
+                return
+        self.hide_tip()
 
     def hide_tip(self, keep_target=False):
         if self._hover_job:
