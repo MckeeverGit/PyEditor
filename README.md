@@ -278,6 +278,11 @@ Edit > **Tab Expands Snippets**.
 | Ctrl+Shift+I | Format Document |
 | Ctrl+T | Switch light/dark theme |
 | Ctrl++ / Ctrl+- | Bigger / smaller text |
+| F6 / Shift+F6 | Move between the editor, Explorer, Outline, bottom panel and Claude |
+| F10, or Alt + underlined letter | Open the menus |
+| Ctrl+Shift+U / Ctrl+Shift+M / Ctrl+Shift+G | Go to Output / Debugger / Git |
+| Ctrl+Alt+A | Read Aloud on/off (see Accessibility) |
+| F1 | Keyboard help |
 
 ## Your files
 Everything you can customize lives in `~/.config/pyeditor/`:
@@ -302,6 +307,7 @@ livepreview.py              the local web server that reloads pages when you sav
 gitpanel.py                 the GIT tab
 coursepanel.py              the COURSE section of the sidebar
 terminalpanel.py            the TERMINAL tab
+accessibility.py            Read Aloud and keyboard access
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained
@@ -312,6 +318,37 @@ snap/                       packaging for the Ubuntu App Center (Snap Store)
 packaging/                  builds the .deb, Flatpak and Mac installers (into dist/)
 install.sh / uninstall.sh   add/remove the app-menu entry for your user
 ```
+
+## Accessibility
+PyEditor is meant to be usable by everyone. Here's what works today, and what doesn't yet.
+
+**High-contrast themes.** Theme > High Contrast (dark), High Contrast (light) and High Contrast
+Yellow (dark). Every color in them is at least 7:1 against the background (WCAG AAA). Every
+color in the other built-in themes is at least 4.5:1 (WCAG AA). Ctrl+Plus makes all text bigger.
+
+**Not color alone.** Errors show ✖ and warnings show ▲ in the line numbers. Error lines are
+underlined as well as tinted. The status bar says "Error:" or "Warning:", and the Stop button
+says "(running)" while a program runs.
+
+**Keyboard only.** Everything can be done without a mouse:
+- F6 moves between the editor, Explorer, Outline, Course, the bottom panel and the Claude box.
+- Tab moves between buttons, and Enter or Space presses one. The focused button has an outline.
+- F10, or Alt + the underlined letter, opens the menus. F1 lists every shortcut.
+
+**Read Aloud (View > Accessibility).** PyEditor can speak with your computer's own voice:
+- the line you move to, any problem on it, and list items as you arrow through them
+- when a run finishes or crashes, status messages and Claude's replies
+- Ctrl+Alt+R reads the current line, Ctrl+Alt+E the problems, Ctrl+Alt+O the output, and
+  Ctrl+Alt+W says where you are.
+
+It uses `spd-say` on Linux (`sudo apt install speech-dispatcher` if it's missing), `say` on a
+Mac, and the built-in voice on Windows. It turns itself on the first time if your screen reader
+is on. Passwords and keys are never read out; you'll hear "hidden".
+
+**Screen readers: not yet.** PyEditor is built on Tk, which doesn't talk to screen readers
+(Orca, NVDA, VoiceOver), so they can't read inside the window. Read Aloud covers the main
+things until Tk adds that. If something doesn't work for you, please
+[open an issue](https://github.com/MckeeverGit/PyEditor/issues).
 
 ## Security and privacy
 - **Your Claude key** is kept only in your system's encrypted keyring (Ubuntu's Secret

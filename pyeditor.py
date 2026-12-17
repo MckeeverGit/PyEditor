@@ -56,6 +56,7 @@ import formatter as code_formatter  # noqa: E402  (Format Document)
 from livepreview import LivePreview  # noqa: E402  (auto-reloading web pages)
 from gitpanel import GitPanel  # noqa: E402  (the GIT tab)
 from terminalpanel import TerminalPanel  # noqa: E402  (the TERMINAL tab)
+import accessibility as a11y  # noqa: E402  (read-aloud and keyboard access)
 from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
 from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
@@ -100,17 +101,17 @@ THEMES = {
     "Paper (light)": {
         "mode": "light",
         "bg": "#fafafa", "fg": "#24292e", "cursor": "#24292e",
-        "select": "#cce4ff", "gutter_bg": "#f0f0f0", "gutter_fg": "#9a9a9a",
+        "select": "#cce4ff", "gutter_bg": "#f0f0f0", "gutter_fg": "#6c6c6c",
         "current_line": "#f2f6fb", "output_bg": "#f3f3f3", "output_fg": "#24292e",
         "error": "#c62828", "bracket_match": "#d7e8c8",
-        "keyword": "#a626a4", "builtin": "#0184bc", "string": "#50a14f",
-        "comment": "#a0a1a7", "number": "#986801", "defname": "#4078f2",
-        "decorator": "#c18401", "self": "#e45649",
+        "keyword": "#a626a4", "builtin": "#0179ad", "string": "#3f7f3e",
+        "comment": "#707179", "number": "#986801", "defname": "#2867f0",
+        "decorator": "#b04500", "self": "#d72f20",
     },
     "Midnight (dark)": {
         "mode": "dark",
         "bg": "#000000", "fg": "#d4d4d4", "cursor": "#ffffff",
-        "select": "#203a5c", "gutter_bg": "#000000", "gutter_fg": "#5c6370",
+        "select": "#203a5c", "gutter_bg": "#000000", "gutter_fg": "#6e7786",
         "current_line": "#101114", "output_bg": "#000000", "output_fg": "#d4d4d4",
         "error": "#f48771", "bracket_match": "#1f3a26",
         "keyword": "#c678dd", "builtin": "#56b6c2", "string": "#98c379",
@@ -120,42 +121,73 @@ THEMES = {
     "Sepia (light)": {
         "mode": "light",
         "bg": "#f4ecd8", "fg": "#433422", "cursor": "#433422",
-        "select": "#e0cfa8", "gutter_bg": "#ebe0c6", "gutter_fg": "#a08f70",
+        "select": "#e0cfa8", "gutter_bg": "#ebe0c6", "gutter_fg": "#6e6149",
         "current_line": "#efe5cc", "output_bg": "#ede3cb", "output_fg": "#433422",
         "error": "#b3261e", "bracket_match": "#d9cfa0",
-        "keyword": "#8b3a62", "builtin": "#2b6f77", "string": "#5f7a1f",
-        "comment": "#a39478", "number": "#b0581a", "defname": "#3a5a9c",
-        "decorator": "#9a6a00", "self": "#a8432b",
+        "keyword": "#8b3a62", "builtin": "#2b6f77", "string": "#59721d",
+        "comment": "#756850", "number": "#a55218", "defname": "#3a5a9c",
+        "decorator": "#8d6100", "self": "#a8432b",
     },
     "Forest (dark)": {
         "mode": "dark",
         "bg": "#1b2420", "fg": "#d3dccf", "cursor": "#e8f0e4",
-        "select": "#34503f", "gutter_bg": "#16201b", "gutter_fg": "#5d7266",
+        "select": "#34503f", "gutter_bg": "#16201b", "gutter_fg": "#738d7e",
         "current_line": "#222d28", "output_bg": "#141c18", "output_fg": "#d3dccf",
         "error": "#ef8a80", "bracket_match": "#3d5a45",
         "keyword": "#d4a5e0", "builtin": "#7fc8c0", "string": "#a8d68a",
-        "comment": "#6f8577", "number": "#e6b673", "defname": "#8fbfe8",
+        "comment": "#7b9082", "number": "#e6b673", "defname": "#8fbfe8",
         "decorator": "#e8d27a", "self": "#e89488",
     },
     "Ocean (dark)": {
         "mode": "dark",
         "bg": "#0f1b2d", "fg": "#cfd8e6", "cursor": "#ffffff",
-        "select": "#24406b", "gutter_bg": "#0c1626", "gutter_fg": "#4d6488",
+        "select": "#24406b", "gutter_bg": "#0c1626", "gutter_fg": "#6882aa",
         "current_line": "#152338", "output_bg": "#0a1322", "output_fg": "#cfd8e6",
         "error": "#ff8f8f", "bracket_match": "#2a4a5e",
         "keyword": "#ff9ecf", "builtin": "#6fd3e8", "string": "#a5e3a0",
-        "comment": "#5c7396", "number": "#ffc27a", "defname": "#82b4ff",
+        "comment": "#6f85a7", "number": "#ffc27a", "defname": "#82b4ff",
         "decorator": "#ffd866", "self": "#ff8a8a",
     },
     "Snow (light)": {
         "mode": "light",
         "bg": "#ffffff", "fg": "#1f2328", "cursor": "#1f2328",
-        "select": "#dbe9ff", "gutter_bg": "#f6f8fa", "gutter_fg": "#8c959f",
+        "select": "#dbe9ff", "gutter_bg": "#f6f8fa", "gutter_fg": "#68717c",
         "current_line": "#f6f8fa", "output_bg": "#f6f8fa", "output_fg": "#1f2328",
         "error": "#cf222e", "bracket_match": "#dafbe1",
         "keyword": "#cf222e", "builtin": "#0550ae", "string": "#0a3069",
         "comment": "#6e7781", "number": "#0550ae", "defname": "#8250df",
         "decorator": "#953800", "self": "#953800",
+    },
+    # High-contrast themes (every color at least 7:1 against its background, WCAG AAA)
+    "High Contrast (dark)": {
+        "mode": "dark",
+        "bg": "#000000", "fg": "#ffffff", "cursor": "#ffff00",
+        "select": "#0b3d91", "gutter_bg": "#000000", "gutter_fg": "#e0e0e0",
+        "current_line": "#1c1c1c", "output_bg": "#000000", "output_fg": "#ffffff",
+        "error": "#ff7070", "bracket_match": "#00585e",
+        "keyword": "#ffd700", "builtin": "#00e5ff", "string": "#7cfc00",
+        "comment": "#c8c8c8", "number": "#ff9de2", "defname": "#87cefa",
+        "decorator": "#ffb347", "self": "#ff9e80",
+    },
+    "High Contrast (light)": {
+        "mode": "light",
+        "bg": "#ffffff", "fg": "#000000", "cursor": "#000000",
+        "select": "#b3d7ff", "gutter_bg": "#ffffff", "gutter_fg": "#1a1a1a",
+        "current_line": "#eef3fb", "output_bg": "#ffffff", "output_fg": "#000000",
+        "error": "#b00000", "bracket_match": "#ffe680",
+        "keyword": "#5b0094", "builtin": "#004f7a", "string": "#005a00",
+        "comment": "#4a4a4a", "number": "#8a3b00", "defname": "#0030c0",
+        "decorator": "#6e4400", "self": "#9a002e",
+    },
+    "High Contrast Yellow (dark)": {
+        "mode": "dark",
+        "bg": "#000000", "fg": "#ffff00", "cursor": "#ffffff",
+        "select": "#2a2a6a", "gutter_bg": "#000000", "gutter_fg": "#ffff00",
+        "current_line": "#1c1c00", "output_bg": "#000000", "output_fg": "#ffff00",
+        "error": "#ff8080", "bracket_match": "#3a3a00",
+        "keyword": "#ffffff", "builtin": "#00ffff", "string": "#9dff9d",
+        "comment": "#d0d0a0", "number": "#ffb0ff", "defname": "#a0e0ff",
+        "decorator": "#ffc870", "self": "#ffc0a0",
     },
 }
 DEFAULT_THEME = {"light": "Paper (light)", "dark": "Midnight (dark)"}
@@ -1013,7 +1045,7 @@ class LineNumbers(tk.Canvas):
         self.delete("all")
         t, font = self.doc.text, self.doc.app.font
         last = int(t.index("end-1c").split(".")[0])
-        width = font.measure("0" * max(3, len(str(last)))) + px(22)
+        width = font.measure("0" * max(3, len(str(last)))) + px(34)   # room for ✖ / ▲
         if int(self["width"]) != width:
             self.configure(width=width)
         cur = int(t.index("insert").split(".")[0])
@@ -1029,6 +1061,10 @@ class LineNumbers(tk.Canvas):
             if mark:
                 color = mark
                 self.create_rectangle(0, d[1], px(4), d[1] + d[3], fill=mark, width=0)
+                # a shape too, so errors and warnings don't rely on color alone
+                self.create_text(px(13), d[1] + d[3] // 2, anchor="center",
+                                 text="✖" if n in errors else "▲", fill=mark,
+                                 font=(font.cget("family"), max(7, int(font.cget("size")) - 3)))
             self.create_text(width - px(10), d[1], anchor="ne", text=str(n), fill=color, font=font)
             i = t.index(f"{i}+1line")
             if t.compare(i, ">=", "end"):
@@ -1252,8 +1288,15 @@ class PyEditor:
 
         self.snippets = Snippets(self, os.path.join(CONFIG_DIR, "snippets"))
         self.preview = LivePreview()
+        self.speaker = a11y.Speaker()
+        if "read_aloud" not in self.config:        # first run: on if a screen reader is on
+            self.config["read_aloud"] = a11y.screen_reader_running() and self.speaker.available()
+        self.read_aloud_var = tk.BooleanVar(value=bool(self.config.get("read_aloud")))
+        self._spoken_line = None
         self.build_ui()
         self.course = CoursePanel(self, self.sidebar)   # after the Claude panel: it reads its notes
+        for tree in (self.explorer, self.outline, self.course.tree, self.debug_tv, self.git.tree):
+            tree.bind("<<TreeviewSelect>>", lambda e, t=tree: self.speak_tree_item(t), add="+")
         self.bind_keys()
         self.ensure_user_dirs()
         self.build_templates_menu()
@@ -1330,7 +1373,7 @@ class PyEditor:
         m_file.add_command(label="Set Author Name…", command=self.set_author)
         m_file.add_separator()
         m_file.add_command(label="Quit", accelerator="Ctrl+Q", command=self.quit)
-        menubar.add_cascade(label=MENU_PAD + "File" + MENU_PAD, menu=m_file)
+        menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "File" + MENU_PAD, menu=m_file)
 
         m_edit = tk.Menu(menubar, tearoff=0)
         m_edit.add_command(label="Undo", accelerator="Ctrl+Z",
@@ -1357,7 +1400,7 @@ class PyEditor:
         self.snippets_tab_var = tk.BooleanVar(value=self.config.get("snippets_tab", True))
         m_edit.add_checkbutton(label="Tab Expands Snippets", variable=self.snippets_tab_var,
                                command=self.set_snippets_tab)
-        menubar.add_cascade(label=MENU_PAD + "Edit" + MENU_PAD, menu=m_edit)
+        menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Edit" + MENU_PAD, menu=m_edit)
 
         m_view = tk.Menu(menubar, tearoff=0)
         self.show_vars = {k: tk.BooleanVar(value=self.config.get(k, True))
@@ -1387,11 +1430,32 @@ class PyEditor:
         m_view.add_command(label="Toggle Light/Dark", accelerator="Ctrl+T", command=self.toggle_theme)
         m_view.add_command(label="Bigger Text", accelerator="Ctrl++", command=lambda: self.zoom(1))
         m_view.add_command(label="Smaller Text", accelerator="Ctrl+-", command=lambda: self.zoom(-1))
-        menubar.add_cascade(label=MENU_PAD + "View" + MENU_PAD, menu=m_view)
+        m_view.add_separator()
+        m_acc = tk.Menu(m_view, tearoff=0)
+        self.m_acc = m_acc
+        m_acc.add_checkbutton(label="Read Aloud", accelerator="Ctrl+Alt+A",
+                              variable=self.read_aloud_var, command=self.set_read_aloud)
+        m_acc.add_separator()
+        m_acc.add_command(label="Read Current Line", accelerator="Ctrl+Alt+R",
+                          command=self.read_current_line)
+        m_acc.add_command(label="Read Problems", accelerator="Ctrl+Alt+E", command=self.read_problems)
+        m_acc.add_command(label="Read Output", accelerator="Ctrl+Alt+O", command=self.read_output)
+        m_acc.add_command(label="Read Claude's Last Reply", accelerator="Ctrl+Alt+C",
+                          command=self.read_claude_reply)
+        m_acc.add_command(label="Where Am I?", accelerator="Ctrl+Alt+W", command=self.where_am_i)
+        m_acc.add_command(label="Stop Speaking", accelerator="Ctrl+Alt+X",
+                          command=self.speaker.stop)
+        m_acc.add_separator()
+        m_acc.add_command(label="Next Area", accelerator="F6", command=lambda: self.cycle_area(1))
+        m_acc.add_command(label="Previous Area", accelerator="Shift+F6",
+                          command=lambda: self.cycle_area(-1))
+        m_acc.add_command(label="Keyboard Help…", accelerator="F1", command=self.keyboard_help)
+        m_view.add_cascade(label="Accessibility", menu=m_acc)
+        menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "View" + MENU_PAD, menu=m_view)
 
         self.theme_var = tk.StringVar(value=self.theme_name)
         self.m_theme = m_theme = tk.Menu(menubar, tearoff=0)  # filled by build_theme_menu
-        menubar.add_cascade(label=MENU_PAD + "Theme" + MENU_PAD, menu=m_theme)
+        menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Theme" + MENU_PAD, menu=m_theme)
 
         self.font_var = tk.StringVar(value=self.font.cget("family"))
         m_font = tk.Menu(menubar, tearoff=0)
@@ -1403,10 +1467,10 @@ class PyEditor:
         for fam in self.mono_fonts:
             m_font.add_radiobutton(label=fam, variable=self.font_var, value=fam,
                                    command=lambda f=fam: self.set_font(f))
-        menubar.add_cascade(label=MENU_PAD + "Font" + MENU_PAD, menu=m_font)
+        menubar.add_cascade(underline=len(MENU_PAD) + 1, label=MENU_PAD + "Font" + MENU_PAD, menu=m_font)
 
         self.m_ext = m_ext = tk.Menu(menubar, tearoff=0)  # filled by build_extensions_menu
-        menubar.add_cascade(label=MENU_PAD + "Extensions" + MENU_PAD, menu=m_ext)
+        menubar.add_cascade(underline=len(MENU_PAD) + 1, label=MENU_PAD + "Extensions" + MENU_PAD, menu=m_ext)
 
         m_run = tk.Menu(menubar, tearoff=0)
         m_run.add_command(label="Run Current File", accelerator="F5", command=self.run)
@@ -1422,9 +1486,9 @@ class PyEditor:
             m_run.add_command(label="Install Node.js (for JavaScript)…",
                               command=lambda: self.offer_node_install(asked_by_user=True))
         self.m_run = m_run
-        menubar.add_cascade(label=MENU_PAD + "Run" + MENU_PAD, menu=m_run)
+        menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Run" + MENU_PAD, menu=m_run)
         self.root.config(menu=menubar)
-        self.menus = [menubar, m_file, self.m_tmpl, m_edit, m_view, m_lang, m_theme, m_font,
+        self.menus = [menubar, m_file, self.m_tmpl, m_edit, m_view, self.m_acc, m_lang, m_theme, m_font,
                       m_ext, m_run]
 
         self.chrome = []        # frames/labels painted in the gutter color
@@ -1701,6 +1765,7 @@ class PyEditor:
         doc.text.focus_set()
         self.highlight(doc)
         self.root.after_idle(doc.minimap.redraw)
+        self.announce(f"{doc.name}, tab {self.docs.index(doc) + 1} of {len(self.docs)}")
 
     def cycle_tab(self, step):
         if len(self.docs) > 1:
@@ -1761,6 +1826,7 @@ class PyEditor:
         self.terminal.apply_theme(t, self.font)
         if getattr(self, "course", None):
             self.course.apply_theme(t)
+        self.refresh_keyboard_access()
 
         s = self.style
         rowh = self.ui_font.metrics("linespace") + px(6)
@@ -1811,7 +1877,8 @@ class PyEditor:
         text.tag_configure("comment", font=tkfont.Font(font=self.font, slant="italic"))
         text.tag_configure("current_line", background=t["current_line"])
         text.tag_configure("bracket_match", background=t["bracket_match"])
-        text.tag_configure("error_line", background=blend(self.root, t["bg"], t["error"], 0.22))
+        text.tag_configure("error_line", background=blend(self.root, t["bg"], t["error"], 0.22),
+                           underline=True)   # underlined as well as tinted (not color alone)
         text.tag_configure("warning_line",
                            background=blend(self.root, t["bg"], t["decorator"], 0.14))
         text.tag_configure("flash", background=t["select"])
@@ -2157,6 +2224,16 @@ class PyEditor:
             ("<Control-minus>", lambda: self.zoom(-1)),
             ("<F5>", self.run), ("<Shift-F5>", self.stop),
             ("<Control-grave>", self.toggle_terminal),
+            # keyboard access: areas, panels and read-aloud
+            ("<F6>", lambda: self.cycle_area(1)), ("<Shift-F6>", lambda: self.cycle_area(-1)),
+            ("<F1>", self.keyboard_help),
+            ("<Control-U>", lambda: self.show_panel_focus("output")),
+            ("<Control-M>", lambda: self.show_panel_focus("debugger")),
+            ("<Control-G>", lambda: self.show_panel_focus("git")),
+            ("<Control-Alt-a>", self.toggle_read_aloud),
+            ("<Control-Alt-r>", self.read_current_line), ("<Control-Alt-e>", self.read_problems),
+            ("<Control-Alt-o>", self.read_output), ("<Control-Alt-c>", self.read_claude_reply),
+            ("<Control-Alt-w>", self.where_am_i), ("<Control-Alt-x>", self.speaker.stop),
         ]
         for seq, func in self.shortcuts:
             self.root.bind(seq, lambda e, f=func: (f(), "break")[1])
@@ -2446,6 +2523,7 @@ class PyEditor:
         if waiting and not text.startswith(("Sent:", "⌨")):
             return   # "your program is waiting for you" matters more than other news
         self._flash_text, self._flash_until = text, time.monotonic() + seconds
+        self.announce(text)
         self.after_cursor_move()
 
     def set_format_on_save(self):
@@ -2838,7 +2916,8 @@ class PyEditor:
         t.tag_add("current_line", "insert linestart", "insert lineend+1c")
         self.match_bracket()
         line, col = t.index("insert").split(".")
-        msg = self.doc.error_lines.get(int(line)) or self.doc.warning_lines.get(int(line))
+        err_msg = self.doc.error_lines.get(int(line))
+        msg = err_msg or self.doc.warning_lines.get(int(line))
         info = (f"{self.path or 'Untitled'}    Ln {line}, Col {int(col) + 1}    "
                 f"{LANG_NAMES[self.doc.lang]}")
         self.lang_var.set(self.doc.lang)
@@ -2849,7 +2928,13 @@ class PyEditor:
             found = self.snippets.match(t, self.doc.lang)
             if found:
                 hint = f"{info}    ⇥ Tab inserts: {found[1]}"
-        self.status.configure(text=hint or (f"{info}    ⛔ {msg}" if msg else
+        if (self.read_aloud_var.get() and self.root.focus_get() is t
+                and line != self._spoken_line):
+            self._spoken_line = line
+            if getattr(self, "_line_job", None):
+                self.root.after_cancel(self._line_job)
+            self._line_job = self.root.after(250, self.read_current_line)   # after the key repeat settles
+        self.status.configure(text=hint or (f"{info}    {'⛔ Error' if err_msg else '⚠ Warning'}: {msg}" if msg else
                               f"{info}    {self.theme_name}    "
                               f"{self.font.cget('family')} {self.font.cget('size')}pt"))
         self.doc.gutter.redraw()
@@ -3353,6 +3438,181 @@ class PyEditor:
         if not self._input_open:
             self.output.configure(state="disabled")
 
+    # ------------------------------------------------------- accessibility
+    def announce(self, text):
+        """Say it aloud, if Read Aloud is on."""
+        if getattr(self, "read_aloud_var", None) is not None and self.read_aloud_var.get():
+            self.speaker.say(text)
+
+    def speak_tree_item(self, tree):
+        """Read the highlighted item of a list (Explorer, Outline, ...) as you arrow through it."""
+        if self.root.focus_get() is not tree:
+            return
+        iid = tree.focus() or (tree.selection() or [None])[0]
+        if not iid:
+            return
+        words = " ".join(str(x) for x in [tree.item(iid, "text")] + list(tree.item(iid, "values")) if x)
+        if tree.get_children(iid):
+            words += ", open" if tree.item(iid, "open") else ", closed"
+        self.announce(words)
+
+    def set_read_aloud(self):
+        on = self.read_aloud_var.get()
+        if on and not self.speaker.available():
+            self.read_aloud_var.set(False)
+            messagebox.showinfo(APP_NAME, "Read Aloud needs the computer's speech voice. On "
+                                "Ubuntu, install it with:\n\nsudo apt install speech-dispatcher",
+                                parent=self.root)
+            return
+        self.config["read_aloud"] = on
+        self.save_config()
+        if on:
+            self.speaker.say("Read aloud is on. Press F1 for keyboard help.")
+        else:
+            self.speaker.stop()
+
+    def toggle_read_aloud(self):
+        self.read_aloud_var.set(not self.read_aloud_var.get())
+        self.set_read_aloud()
+        if not self.read_aloud_var.get():
+            self.speaker.say("Read aloud is off.")
+
+    def _speak_now(self, text):
+        """Commands like Read Current Line speak even when Read Aloud is off."""
+        if not self.speaker.available():
+            self.flash_status("Speech isn't available on this computer "
+                              "(Ubuntu: sudo apt install speech-dispatcher).", 6)
+            return
+        self.speaker.say(text)
+
+    def read_current_line(self):
+        if not self.doc:
+            return
+        t = self.doc.text
+        n = int(t.index("insert").split(".")[0])
+        text = t.get(f"{n}.0", f"{n}.0 lineend")
+        indent = len(text) - len(text.lstrip(" "))
+        words = f"Line {n}. " + (f"Indented {indent}. " if indent else "")
+        words += text.strip() or "blank"
+        problem = self.doc.error_lines.get(n) or self.doc.warning_lines.get(n)
+        if problem:
+            kind = "Error" if n in self.doc.error_lines else "Warning"
+            words += f". {kind}: {problem}"
+        self._speak_now(words)
+
+    def read_problems(self):
+        errors, warns = self.problem_counts()
+        parts = [f"{errors} error{'s' if errors != 1 else ''}, "
+                 f"{warns} warning{'s' if warns != 1 else ''}."]
+        if self.runtime_error:
+            parts.append(f"The last run crashed: {self.runtime_error.get('type')}: "
+                         f"{self.runtime_error.get('message')}.")
+        if self.doc:
+            for p in sorted(self.doc.problems, key=lambda p: (p["kind"] != "error", p["line"]))[:10]:
+                parts.append(f"{p['kind'].capitalize()} on line {p['line']}: {p['message']}.")
+        self._speak_now(" ".join(parts))
+
+    def read_output(self):
+        lines = [l for l in self.output.get("1.0", "end-1c").splitlines() if l.strip()]
+        self._speak_now("Output: " + (". ".join(lines[-15:]) if lines else "empty"))
+
+    def read_claude_reply(self):
+        reply = getattr(self.claude, "last_reply_text", "") or ""
+        self._speak_now(("Claude says: " + reply) if reply.strip() else "No reply from Claude yet.")
+
+    def where_am_i(self):
+        if not self.doc:
+            self._speak_now("No file is open.")
+            return
+        line, col = self.doc.text.index("insert").split(".")
+        errors, warns = self.problem_counts()
+        area = self.area_name(self.root.focus_get())
+        self._speak_now(f"{self.doc.name}, {LANG_NAMES[self.doc.lang]}, line {line}, column "
+                        f"{int(col) + 1}. {errors} errors, {warns} warnings. "
+                        f"{'Not saved. ' if self.doc.modified else ''}Focus: {area}.")
+
+    def areas(self):
+        """The main areas F6 moves between, in order: (name, widget)."""
+        found = [("Editor", self.text if self.doc else None),
+                 ("Explorer", self.explorer), ("Outline", self.outline)]
+        course = getattr(self, "course", None)
+        if course and course.tree.winfo_ismapped():
+            found.append(("Course", course.tree))
+        if self.config.get("show_panel", True):
+            panel = {"output": ("Output panel", self.output),
+                     "debugger": ("Debugger", self.debug_tv),
+                     "git": ("Git", self.git.tree),
+                     "terminal": ("Terminal", self.terminal.text)}.get(self.current_panel)
+            if panel:
+                found.append(panel)
+        if self.config.get("show_claude", True) and self.claude.input.winfo_ismapped():
+            found.append(("Claude message box", self.claude.input))
+        return [(n, w) for n, w in found if w is not None and w.winfo_ismapped()]
+
+    def area_name(self, widget):
+        for name, w in self.areas():
+            if widget is w:
+                return name
+        return a11y.describe(widget) or "a control"
+
+    def cycle_area(self, step):
+        """F6 / Shift+F6: jump between the editor, sidebar, bottom panel and Claude."""
+        areas = self.areas()
+        if not areas:
+            return
+        now = self.root.focus_get()
+        idx = next((i for i, (_, w) in enumerate(areas) if w is now), -1)
+        name, widget = areas[(idx + step) % len(areas)]
+        widget.focus_set()
+        hint = ""
+        if isinstance(widget, ttk.Treeview):
+            kids = widget.get_children()
+            if kids and not widget.focus():
+                widget.focus(kids[0])
+                widget.selection_set(kids[0])
+            hint = " Up and Down to move, Enter to open."
+        self.flash_status(f"Focus: {name}.{hint}", 3)
+
+    def show_panel_focus(self, key):
+        self.show_panel(key)
+        widget = {"output": self.output, "debugger": self.debug_tv, "git": self.git.tree}[key]
+        widget.focus_set()
+        self.announce({"output": "Output panel", "debugger": "Debugger",
+                       "git": "Git"}[key])
+
+    def refresh_keyboard_access(self):
+        """Clickable labels and buttons: reachable with Tab, pressed with Enter or Space,
+        outlined when focused. Runs again now and then for controls added later."""
+        t = THEMES[self.theme_name]
+        a11y.make_keyboard_friendly(self.root, t["cursor"], UI_SCALE,
+                                    on_focus=lambda w: self.announce(a11y.describe(w)))
+        job = getattr(self, "_kbd_job", None)
+        if job:
+            self.root.after_cancel(job)
+        self._kbd_job = self.root.after(3000, self.refresh_keyboard_access)
+
+    def keyboard_help(self):
+        text = ("Keyboard help\n\n"
+                "F6 / Shift+F6: move between the editor, Explorer, Outline, Course, the "
+                "bottom panel and the Claude message box\n"
+                "Tab / Shift+Tab (outside the editor): move between buttons; Enter or Space "
+                "presses one\n"
+                "F10, or Alt + the underlined letter: open the menus\n"
+                "Ctrl+Tab: next file tab\n"
+                "F5 / Shift+F5: run / stop\n"
+                "Ctrl+Shift+U: Output   Ctrl+Shift+M: Debugger   Ctrl+Shift+G: Git   "
+                "Ctrl+`: Terminal\n"
+                "Ctrl+L: Claude panel   Ctrl+B: sidebar   Ctrl+J: bottom panel\n"
+                "Ctrl+Plus / Ctrl+Minus: bigger / smaller text   Ctrl+T: light/dark\n\n"
+                "Read aloud (View > Accessibility):\n"
+                "Ctrl+Alt+A: read aloud on/off (then moving between lines reads each line)\n"
+                "Ctrl+Alt+R: read this line   Ctrl+Alt+E: read problems\n"
+                "Ctrl+Alt+O: read output   Ctrl+Alt+C: read Claude's last reply\n"
+                "Ctrl+Alt+W: where am I?   Ctrl+Alt+X: stop speaking")
+        if self.read_aloud_var.get():
+            self.speaker.say(text.replace("\n", ". "))
+        messagebox.showinfo(APP_NAME, text, parent=self.root)
+
     def clear_panel(self):
         """The bottom panel's Clear button: clears whichever tab is showing."""
         if self.current_panel == "terminal":
@@ -3631,6 +3891,12 @@ class PyEditor:
             self.write_output(f"\n— Run {getattr(self, 'run_count', 1)} finished in {took} "
                               f"(exit code {code}) —\n", None if code == 0 else "err")
         self.update_stop_buttons()
+        if data:
+            self.announce(f"The program crashed: {data.get('type')}: {data.get('message')}. "
+                          "Press Control Alt E to hear where.")
+        elif not getattr(self, "_announced_stop", False):
+            self.announce("Run finished." if code == 0 else f"Run finished with exit code {code}.")
+        self._announced_stop = False
         if not data:
             return
         self.runtime_error = data
@@ -3672,8 +3938,11 @@ class PyEditor:
     def update_stop_buttons(self):
         """Stop is bright red while a program runs, and dimmed when there's nothing to stop."""
         t = THEMES[self.theme_name]
-        fg = t["error"] if self.is_running() else t["gutter_fg"]
-        self.stop_btn.configure(fg=fg, activeforeground=fg)
+        running = self.is_running()
+        fg = t["error"] if running else t["gutter_fg"]
+        # the words change too, so the state doesn't depend on seeing red
+        self.stop_btn.configure(fg=fg, activeforeground=fg,
+                                text="■  Stop (running)" if running else "■  Stop")
         self.tab_stop.configure(fg=fg)
 
     # ------------------------------------------------------------- themes
@@ -4129,6 +4398,10 @@ class PyEditor:
         for job in (getattr(self, "_poll_job", None), self._analysis_job):
             if job:
                 self.root.after_cancel(job)
+        self.speaker.stop()         # don't keep talking after PyEditor closes
+        job = getattr(self, "_kbd_job", None)
+        if job:
+            self.root.after_cancel(job)
         self.claude.shutdown()
         self.course.shutdown()
         self.preview.stop()

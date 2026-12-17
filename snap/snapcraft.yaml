@@ -66,6 +66,7 @@ parts:
       livepreview.py: opt/pyeditor/livepreview.py
       gitpanel.py: opt/pyeditor/gitpanel.py
       terminalpanel.py: opt/pyeditor/terminalpanel.py
+      accessibility.py: opt/pyeditor/accessibility.py
       secretguard.py: opt/pyeditor/secretguard.py
       LICENSE: opt/pyeditor/LICENSE
       SECURITY.md: opt/pyeditor/SECURITY.md

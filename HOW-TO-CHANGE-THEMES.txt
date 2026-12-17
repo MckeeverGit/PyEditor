@@ -101,6 +101,8 @@ says Ctrl, Mac users can press Command instead.
           from. Must match a menu name exactly:
               "Paper (light)"   "Sepia (light)"   "Snow (light)"
               "Midnight (dark)" "Forest (dark)"   "Ocean (dark)"
+              "High Contrast (light)"   "High Contrast (dark)"
+              "High Contrast Yellow (dark)"
           If you leave it out, light themes borrow from Paper and
           dark themes borrow from Midnight.
 

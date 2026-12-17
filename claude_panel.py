@@ -984,7 +984,11 @@ class ClaudePanel:
             self._render_job = None
         self.busy = False
         self.send_btn.configure(text="Send")
+        if not error and self._reply.strip():
+            self.last_reply_text = self._reply.strip()
+            self.app.announce("Claude says: " + self.last_reply_text)   # if Read Aloud is on
         if error:
+            self.app.announce("Claude couldn't answer: " + str(error))
             self._render_reply(final=True)
             self._forget_last_user()
             self._note(error, "err")

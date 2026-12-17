@@ -5,6 +5,22 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [Unreleased]
 
+### Added
+- Accessibility (see the README's Accessibility section):
+  - Three high-contrast themes: High Contrast (dark), High Contrast (light) and
+    High Contrast Yellow (dark). Every color is at least 7:1 against the background.
+  - Read Aloud (View > Accessibility). It uses the computer's own voice for lines, problems,
+    output, list items, run results and Claude's replies. Passwords and keys are never spoken.
+  - Keyboard access: F6 / Shift+F6 move between areas, Tab and Enter/Space work every
+    button, focused buttons are outlined, Alt + letter opens menus, F1 shows keyboard help, and
+    Ctrl+Shift+U / M / G jump to Output / Debugger / Git.
+  - Errors and warnings show ✖ / ▲ shapes and words, not only color. Error lines are
+    underlined. The Stop button says "(running)".
+
+### Changed
+- Raised low-contrast colors in every built-in theme to at least 4.5:1 (WCAG AA):
+  comments, line numbers, and some Paper and Sepia syntax colors.
+
 ## [0.7.1] - 2026-12-18
 
 ### Changed
