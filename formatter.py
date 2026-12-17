@@ -45,8 +45,10 @@ def install_ruff():
     if IN_SNAP:
         return False, "Ruff should come with the snap. Try reinstalling PyEditor."
     os.makedirs(PYLIB_DIR, exist_ok=True)
+    # exact version with checksums (data/requirements-ruff.txt): pip refuses anything else
     cmd = [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-           "--upgrade", "--target", PYLIB_DIR, "ruff"]
+           "--upgrade", "--require-hashes", "--only-binary=:all:", "--target", PYLIB_DIR,
+           "-r", os.path.join(APP_DIR, "data", "requirements-ruff.txt")]
     try:
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.SubprocessError) as ex:

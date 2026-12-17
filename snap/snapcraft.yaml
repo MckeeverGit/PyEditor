@@ -66,6 +66,9 @@ parts:
       livepreview.py: opt/pyeditor/livepreview.py
       gitpanel.py: opt/pyeditor/gitpanel.py
       terminalpanel.py: opt/pyeditor/terminalpanel.py
+      secretguard.py: opt/pyeditor/secretguard.py
+      LICENSE: opt/pyeditor/LICENSE
+      SECURITY.md: opt/pyeditor/SECURITY.md
       coursepanel.py: opt/pyeditor/coursepanel.py
       data/pyeditor.png: opt/pyeditor/data/pyeditor.png
       data/splash-logo.png: opt/pyeditor/data/splash-logo.png
@@ -87,9 +90,11 @@ parts:
     plugin: nil
     build-packages:
       - python3-pip
+    source: .
     override-build: |
-      python3 -m pip install --no-cache-dir --target "$CRAFT_PART_INSTALL/opt/pyeditor/pylib" \
-        anthropic keyring ruff
+      python3 -m pip install --no-cache-dir --require-hashes --only-binary=:all: \
+        --target "$CRAFT_PART_INSTALL/opt/pyeditor/pylib" \
+        -r data/requirements-claude.txt -r data/requirements-ruff.txt
 
   # Anthropic's `ant` tool, used by "Sign in with Claude". Pinned and checksum-verified.
   ant:

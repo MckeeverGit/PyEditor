@@ -15,6 +15,12 @@ After you change an extension, save it and choose **Extensions > Reload Extensio
 > Extensions are ordinary Python code running inside PyEditor, so they can do anything
 > a Python program can. Only install extensions you wrote yourself or trust.
 
+
+> **Safety:** an extension is a Python program with the same access as you: your files,
+> your network and even your Claude sign-in. PyEditor asks before running a new extension
+> and again whenever its file changes. Only install extensions you wrote yourself or got
+> from someone you trust, and read them first.
+
 ## A complete example
 
 ```python

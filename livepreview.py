@@ -5,13 +5,22 @@ as a plain file. The server adds a few lines of JavaScript to every HTML page it
 they ask PyEditor about once a second "has anything been saved?" and reload the page when
 it has. So: change your CSS, press Ctrl+S, and the browser updates by itself.
 
-Safety: the server only listens on this computer (127.0.0.1, not the network), serves only
-the website's own folder, and stops when PyEditor closes.
+Safety:
+- it only listens on this computer (127.0.0.1, not the network), on a random port, and
+  stops when PyEditor closes
+- it only answers requests addressed to 127.0.0.1 or localhost, so a web page can't reach
+  it by pointing its own name at your computer ("DNS rebinding")
+- it serves only the website's own folder: never hidden files or folders (.git, .env,
+  .ssh, ...), never files made for secrets (keys, credentials), never anything a link
+  points to outside the folder, and it doesn't list folders
+- it won't serve your whole home folder or the top of the disk
 """
 import http.server
 import os
 import threading
 import urllib.parse
+
+import secretguard
 
 RELOAD_PATH = "/__pyeditor_reload"
 RELOAD_SCRIPT = b"""
@@ -38,9 +47,52 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
         super().end_headers()
 
+    def _host_ok(self):
+        """Only requests addressed to this computer by its own name or address."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        port = self.server.server_address[1]
+        return host in (f"127.0.0.1:{port}", f"localhost:{port}")
+
+    def _allowed(self, url_path, fs_path):
+        """False for anything that isn't a plain, visible file of the website."""
+        parts = [p for p in urllib.parse.unquote(url_path).split("/") if p]
+        if any(p.startswith(".") for p in parts):          # .git, .env, .ssh, ...
+            return False
+        root = os.path.realpath(self.directory)
+        real = os.path.realpath(fs_path)
+        if real != root and not real.startswith(root + os.sep):   # a link out of the folder
+            return False
+        rel_parts = os.path.relpath(real, root).split(os.sep)
+        if any(p.startswith(".") for p in rel_parts if p != "."):
+            return False
+        return not secretguard.is_secret_file(os.path.relpath(real, root))
+
+    def send_head(self):
+        # every file goes through the checks, including the ones the base class serves
+        path = urllib.parse.urlparse(self.path).path
+        if not self._allowed(path, self.translate_path(self.path)):
+            self.send_error(404)
+            return None
+        return super().send_head()
+
+    def list_directory(self, path):     # no folder listings
+        self.send_error(404)
+        return None
+
+    def do_HEAD(self):
+        if not self._host_ok():
+            self.send_error(403)
+            return
+        super().do_HEAD()
+
     def do_GET(self):
+        if not self._host_ok():
+            self.send_error(403)
+            return
         path = urllib.parse.urlparse(self.path).path
         if path == RELOAD_PATH:
             body = str(self.server.version).encode()
@@ -55,6 +107,9 @@ class _Handler(http.server.SimpleHTTPRequestHandler):
             index = os.path.join(fs_path, "index.html")
             if os.path.isfile(index) and path.endswith("/"):
                 fs_path = index
+        if not self._allowed(path, fs_path):
+            self.send_error(404)
+            return
         if fs_path.lower().endswith((".html", ".htm")) and os.path.isfile(fs_path):
             try:
                 with open(fs_path, "rb") as f:
@@ -82,6 +137,12 @@ class LivePreview:
     def url_for(self, page, root):
         """Start (or reuse) the server for `root` and return the address of `page`."""
         root = os.path.realpath(root)
+        if root in (os.path.realpath(os.path.expanduser("~")), os.path.abspath(os.sep)):
+            # never serve the whole home folder or disk: just the page's own folder
+            root = os.path.dirname(os.path.realpath(page))
+            if root in (os.path.realpath(os.path.expanduser("~")), os.path.abspath(os.sep)):
+                raise PermissionError("For safety, the live preview won't serve your whole "
+                                      "home folder. Put the page in its own folder.")
         if self.server and self.root != root:
             self.stop()
         if not self.server:

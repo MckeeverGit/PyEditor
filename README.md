@@ -313,6 +313,28 @@ packaging/                  builds the .deb, Flatpak and Mac installers (into di
 install.sh / uninstall.sh   add/remove the app-menu entry for your user
 ```
 
+## Security and privacy
+- **Your Claude key** is kept only in your system's encrypted keyring (Ubuntu's Secret
+  Service, the macOS Keychain or Windows Credential Manager). PyEditor never writes it to a
+  file; if no encrypted keyring is available, it keeps the key in memory and asks again
+  next time.
+- **What Claude sees:** when you ask Claude, PyEditor sends the open file, your selection,
+  the end of the Output panel and your learning notes. Before sending, it replaces
+  anything that looks like a password, API key, token or private key with
+  `[hidden by PyEditor]` and tells you. Files made for secrets (`.env`, SSH keys, `*.pem`,
+  credentials files, anything in `.ssh` or `.git`) are never sent at all.
+- **Live preview** only answers your own computer, and only serves the website's visible
+  files: never hidden files (`.git`, `.env`), key or credential files, or anything a link
+  points to outside the folder. It won't serve your whole home folder.
+- **Extensions** are programs with the same access as you. PyEditor asks before running a
+  new one, and again whenever one changes. Only allow extensions you trust.
+- **Downloaded libraries** (the Claude library and Ruff) are pinned to exact versions and
+  checked against their published checksums, so a tampered download is refused.
+- **The Flatpak** can run commands on your computer outside its sandbox: the TERMINAL tab,
+  the GIT tab and the file chooser need that. So treat it like a normal app, not a sandboxed one.
+
+Found a security problem? See [SECURITY.md](SECURITY.md).
+
 ## License
 PyEditor is free software, released under the **GNU General Public License v3** (or, at
 your option, any later version). You may use it, study it, change it and share it, as long

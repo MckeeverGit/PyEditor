@@ -28,8 +28,10 @@ echo "PyEditor installed. Find it in your app menu, or type: pyeditor"
 PYLIB="${XDG_DATA_HOME:-$HOME/.local/share}/pyeditor/pylib"
 if python3 -m pip --version >/dev/null 2>&1; then
     echo "Setting up the Claude panel (about a minute)..."
-    python3 -m pip install --quiet --disable-pip-version-check --upgrade --target "$PYLIB" \
-        anthropic keyring ruff \
+    # exact versions with checksums: pip refuses anything that doesn't match
+    python3 -m pip install --quiet --disable-pip-version-check --upgrade --require-hashes \
+        --only-binary=:all: --target "$PYLIB" \
+        -r "$HERE/data/requirements-claude.txt" -r "$HERE/data/requirements-ruff.txt" \
         && echo "Claude panel ready." \
         || echo "Claude setup didn't finish. PyEditor will try again when you sign in."
 fi

@@ -26,6 +26,8 @@ import webbrowser
 import tkinter as tk
 from tkinter import messagebox, simpledialog, ttk
 
+import secretguard
+
 APP_DIR = os.path.dirname(os.path.realpath(__file__))
 DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME")
                         or os.path.join(os.path.expanduser("~"), ".local", "share"), "pyeditor")
@@ -85,6 +87,11 @@ line numbers, their selection, problems from the live checker, and the last run'
 output. It shows the file as it was when they sent that message. Refer to line numbers when \
 helpful. A message without the block means the file hasn't changed since the last one.
 
+Privacy: PyEditor replaces passwords, API keys and tokens with [hidden by PyEditor] before \
+anything reaches you, and never sends files made for secrets (.env, SSH keys). Treat a \
+hidden value as present and correct; never ask the person to paste a real password or key, \
+and teach them to keep secrets out of code (environment variables, getpass, a .env file).
+
 PyEditor basics you can point to: F5 runs the file, Shift+F5 stops it; the Output panel shows \
 what the program prints, and when a program calls input() the person types the answer \
 right there in the Output panel and presses Enter; the Debugger panel lists errors with the \
@@ -127,8 +134,10 @@ def install_sdk():
     if IN_SNAP:
         return False, "The library should come with the snap. Try reinstalling PyEditor."
     os.makedirs(PYLIB_DIR, exist_ok=True)
+    # exact versions with checksums (data/requirements-claude.txt): pip refuses anything else
     cmd = [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
-           "--upgrade", "--target", PYLIB_DIR] + SDK_PACKAGES
+           "--upgrade", "--require-hashes", "--only-binary=:all:", "--target", PYLIB_DIR,
+           "-r", os.path.join(APP_DIR, "data", "requirements-claude.txt")]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.SubprocessError) as ex:
@@ -144,17 +153,33 @@ def install_sdk():
     return (True, "") if load_sdk() else (False, "The library installed but couldn't be loaded.")
 
 
+# Keyrings that keep secrets encrypted. Anything else (for example the plaintext file
+# keyring from the keyrings.alt package) is refused, so the API key is never stored in
+# a readable file. Without one of these, PyEditor keeps the key in memory only.
+SAFE_KEYRINGS = (
+    "keyring.backends.SecretService",   # Ubuntu / GNOME Keyring, KeePassXC (Linux)
+    "keyring.backends.libsecret",       # same store, through libsecret (Linux)
+    "keyring.backends.kwallet",         # KDE Wallet (Linux)
+    "keyring.backends.macOS",           # macOS Keychain
+    "keyring.backends.Windows",         # Windows Credential Manager
+)
+
+
 def _keyring():
-    """The keyring module if a real (encrypted) keyring is available, else None."""
+    """An encrypted keyring to keep the API key in, or None if there isn't one."""
     try:
-        import keyring
-        kr = keyring.get_keyring()
-        mod = type(kr).__module__
-        if mod.startswith(("keyring.backends.fail", "keyring.backends.null")):
-            return None
-        if mod.startswith("keyring.backends.chainer") and not getattr(kr, "backends", None):
-            return None
-        return keyring
+        import keyring.backend
+        best, best_priority = None, 0
+        for kr in keyring.backend.get_all_keyring():
+            if not type(kr).__module__.startswith(SAFE_KEYRINGS):
+                continue
+            try:
+                priority = kr.priority
+            except Exception:       # this keyring can't run on this computer
+                continue
+            if priority > best_priority:
+                best, best_priority = kr, priority
+        return best
     except Exception:
         return None
 
@@ -251,15 +276,23 @@ def read_notes():
             text = f.read()
     except OSError:
         return ""
-    return "" if text.strip() == NOTES_TEMPLATE.strip() else text.strip()
+    if text.strip() == NOTES_TEMPLATE.strip():
+        return ""
+    return secretguard.redact_text(text.strip())   # a password in the notes never goes to Claude
 
 
 def ensure_notes_file():
     if not os.path.exists(NOTES_PATH):
         os.makedirs(os.path.dirname(NOTES_PATH), exist_ok=True)
-        with open(NOTES_PATH, "w", encoding="utf-8") as f:
-            f.write(NOTES_TEMPLATE)
+        create_private_file(NOTES_PATH, NOTES_TEMPLATE)
     return NOTES_PATH
+
+
+def create_private_file(path, text):
+    """Create a new file that only your user account can read (like the saved chats)."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
 
 
 def _write_private(path, text):
@@ -856,6 +889,11 @@ class ClaudePanel:
         if self.busy:
             return
         context = self.build_context()
+        question, typed_hidden = secretguard.redact(question)
+        if typed_hidden:
+            self._note("Your message had something that looks like a password or key, so "
+                       "PyEditor replaced it with [hidden by PyEditor] before sending. "
+                       "Never paste real keys into a chat.")
         self._append_user(show or question)
         self.display.append(["you", show or question])
         content = (context + "\n\n" + question) if context else question
@@ -1315,7 +1353,22 @@ class ClaudePanel:
         self._last_ctx_sig = sig
         lang = doc.lang
         parts = [f"<editor_context>\nFile: {doc.name} ({lang}), cursor on line {line}"]
-        if len(src) > MAX_FILE_CHARS:
+        hidden = 0
+        secret_file = secretguard.is_secret_file(getattr(doc, "path", None) or doc.name)
+        if secret_file:
+            parts.append("(This file is the kind that holds passwords or keys, so PyEditor "
+                         "doesn't show it to Claude. Ask about it in general terms.)")
+            self._note(f"{doc.name} looks like a file for passwords or keys, so its contents "
+                       "were not sent to Claude.")
+            src = sel = ""
+        else:
+            src, n1 = secretguard.redact(src)
+            sel, n2 = secretguard.redact(sel)
+            hidden += n1 + n2
+        output = [secretguard.redact_text(o) for o in output]
+        if secret_file:
+            pass
+        elif len(src) > MAX_FILE_CHARS:
             parts.append(f"(The file is too large to include: {len(src):,} characters.)")
             self._note(f"{doc.name} is too large to show Claude, so only your selection "
                        "and errors were sent.")
@@ -1331,9 +1384,16 @@ class ClaudePanel:
         if err:
             frames = "\n".join(f"  {os.path.basename(f.get('file', '?'))}:{f.get('line', '?')} "
                                f"in {f.get('func', '?')}" for f in err.get("frames", [])[-6:])
-            parts.append(f"Last run crashed: {err.get('type')}: {err.get('message')}\n{frames}")
+            message, n3 = secretguard.redact(str(err.get("message")))
+            hidden += n3
+            parts.append(f"Last run crashed: {err.get('type')}: {message}\n{frames}")
         if any(o.strip() for o in output):
             parts.append("Last run output (end):\n" + "\n".join(output))
+        hidden += sum(o.count(secretguard.HIDDEN) for o in output)
+        if hidden:
+            self._note(f"PyEditor hid {hidden} value{'s' if hidden != 1 else ''} that looked like "
+                       "a password or key before sending your code to Claude. Claude sees "
+                       "[hidden by PyEditor] there instead.")
         return "\n\n".join(parts) + "\n</editor_context>"
 
     # ------------------------------------------------------------ transcript

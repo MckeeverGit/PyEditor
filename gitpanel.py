@@ -11,6 +11,8 @@ import threading
 import tkinter as tk
 from tkinter import ttk
 
+import secretguard
+
 STATUS_WORDS = {"M": "changed", "A": "added", "D": "deleted", "R": "renamed",
                 "C": "copied", "U": "conflict", "?": "new", "T": "type changed"}
 
@@ -188,6 +190,7 @@ class GitPanel:
         so you stay on the GIT tab."""
         if not ok:
             self.app.show_panel("output")
+        text = secretguard.hide_url_passwords(text)    # a token in a remote's address stays hidden
         self.app.write_output(text.rstrip() + "\n", None if ok else "err")
 
     # ------------------------------------------------------------- status

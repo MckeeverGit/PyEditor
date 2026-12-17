@@ -5,6 +5,29 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [Unreleased]
 
+### Security
+- **Live preview** no longer serves hidden files or folders (`.git`, `.env`, `.ssh`, ...), files
+  made for secrets (keys, credentials), anything a link points to outside the website's
+  folder, or folder listings; it only answers requests addressed to 127.0.0.1/localhost
+  (blocks "DNS rebinding" from web pages), and refuses to serve a whole home folder.
+- **Nothing secret goes to Claude:** the open file, selection, Output, crash details, learning
+  notes and your typed message pass through the new `secretguard.py`, which replaces
+  passwords, API keys, tokens and private keys with `[hidden by PyEditor]` and tells you.
+  Files made for secrets (`.env`, SSH keys, `*.pem`, credentials) are never sent. Claude is
+  told never to ask for a real password or key.
+- **Encrypted keyrings only:** the Claude key is stored only in Secret Service, KDE Wallet,
+  the macOS Keychain or Windows Credential Manager; plaintext keyrings are refused.
+- **Pinned, checksummed libraries:** the Claude library, keyring and Ruff install from
+  `data/requirements-*.txt` with exact versions and SHA-256 checksums (`pip --require-hashes`,
+  wheels only), everywhere: first use, install.sh and the snap. `packaging/make-locks.py`
+  regenerates them.
+- **Extensions need your OK:** PyEditor asks before running a new extension, and again
+  whenever one changes. Its own examples are trusted as shipped.
+- A new learning-notes file is created readable only by you (like saved chats).
+- The GIT tab hides passwords or tokens inside remote addresses in its messages.
+- New `SECURITY.md` (how to report a problem, what's protected, known limits), a
+  "Security and privacy" section in the README, and a safety note in EXTENSIONS.md.
+
 ## [0.7.0] - 2026-12-17
 
 ### Fixed

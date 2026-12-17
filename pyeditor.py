@@ -27,6 +27,7 @@ import builtins
 import datetime
 import getpass
 import glob
+import hashlib
 import importlib.util
 import json
 import linecache
@@ -3963,6 +3964,9 @@ class PyEditor:
                 self._ext_items[name] = []
                 if name in disabled:
                     continue
+                if not self.extension_trusted(name, f):
+                    disabled.add(name)
+                    continue
                 try:
                     spec = importlib.util.spec_from_file_location(f"pyeditor_ext_{name}", f)
                     module = importlib.util.module_from_spec(spec)
@@ -3979,6 +3983,47 @@ class PyEditor:
         self.build_extensions_menu()
         self.refresh_themes()
         self.schedule_highlight()
+
+    def extension_trusted(self, name, path):
+        """Extensions are Python programs with all the access your user account has (your
+        files, and even your Claude key). PyEditor runs one only after you say yes, and asks
+        again whenever its file changes. Its own examples are trusted as they ship."""
+        try:
+            with open(path, "rb") as fh:
+                data = fh.read()
+        except OSError:
+            return False
+        digest = hashlib.sha256(data).hexdigest()
+        bundled = os.path.join(APP_DIR, "examples", "extensions", os.path.basename(path))
+        try:
+            with open(bundled, "rb") as fh:
+                if fh.read() == data:
+                    return True
+        except OSError:
+            pass
+        trusted = self.config.setdefault("trusted_extensions", {})
+        if trusted.get(name) == digest:
+            return True
+        changed = name in trusted
+        ok = messagebox.askyesno(
+            APP_NAME,
+            (f"The extension '{name}' has changed since you allowed it.\n\n" if changed else
+             f"PyEditor found a new extension: '{name}'.\n\n")
+            + "Extensions are programs that can do anything you can on this computer, "
+            "including reading your files and your Claude sign-in. Only allow extensions "
+            "you wrote yourself or got from someone you trust.\n\n"
+            f"Run '{name}'?\n({path})",
+            icon="warning", parent=self.root)
+        if ok:
+            trusted[name] = digest
+        else:
+            off = set(self.config.get("disabled_extensions", []))
+            off.add(name)
+            self.config["disabled_extensions"] = sorted(off)
+            self.write_output(f"Extension '{name}' was not run. Turn it on any time from the "
+                              "Extensions menu.\n")
+        self.save_config()
+        return ok
 
     def build_extensions_menu(self):
         m = self.m_ext
