@@ -15,6 +15,12 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Split editor (Ctrl+\\): a second editor beside the first, showing any open file.
 - File > Open Recent (files and folders), File > Auto Save, and crash recovery that offers
   unsaved work back after a crash.
+- Python autocomplete: suggestions from your file, your project, built-ins and the standard
+  library, while you type or with Ctrl+Shift+Space.
+- Help for any Python name: hover the mouse over it or press Ctrl+K.
+- Go to Definition (F12 or Ctrl+Click) and Go Back (Alt+Left).
+- Rename Symbol (F2): renames a name everywhere it's used, across project files, with a
+  preview and one undo step per file.
 - Markdown Preview (F5 or Ctrl+Shift+V in a .md file, or View > Markdown Preview):
   - Shows the formatted page beside the editor. It updates as you type and scrolls along
     with the editor.
@@ -31,6 +37,9 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   secret files.
 - Search results show control characters and text-direction marks visibly
   ("Trojan Source" protection).
+- Python code help never runs your project's code. Standard modules are looked at in an
+  isolated helper process, and modules that act on import are never imported. Keys and
+  passwords are hidden in help pop-ups.
 
 ### Documentation
 - README: PyEditor is not made, endorsed or supported by Anthropic.

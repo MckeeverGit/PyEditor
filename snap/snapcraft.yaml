@@ -72,6 +72,8 @@ parts:
       folding.py: opt/pyeditor/folding.py
       multicursor.py: opt/pyeditor/multicursor.py
       recovery.py: opt/pyeditor/recovery.py
+      pyintel.py: opt/pyeditor/pyintel.py
+      intelui.py: opt/pyeditor/intelui.py
       secretguard.py: opt/pyeditor/secretguard.py
       LICENSE: opt/pyeditor/LICENSE
       SECURITY.md: opt/pyeditor/SECURITY.md

@@ -62,6 +62,7 @@ import findreplace  # noqa: E402  (Find / Replace, Find in Files)
 import folding as folding_mod  # noqa: E402  (code folding)
 import multicursor  # noqa: E402  (multiple cursors)
 import recovery  # noqa: E402  (crash recovery)
+import intelui  # noqa: E402  (Python autocomplete, help, Go to Definition, Rename)
 from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
 from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
@@ -1442,6 +1443,7 @@ class PyEditor:
         self.recovery = recovery.Recovery()
         self._active_view = None          # the split view's text, while it has the focus
         multicursor.MultiCursor.install(self.root)
+        self.intel = intelui.CodeIntel(self)
         if "read_aloud" not in self.config:        # first run: on if a screen reader is on
             self.config["read_aloud"] = a11y.screen_reader_running() and self.speaker.available()
         self.read_aloud_var = tk.BooleanVar(value=bool(self.config.get("read_aloud")))
@@ -1594,6 +1596,26 @@ class PyEditor:
         m_cur.add_command(label="(Alt+Click adds a cursor where you click)", state="disabled")
         m_edit.add_cascade(label="Multiple Cursors", menu=m_cur)
         m_edit.add_separator()
+        m_py = tk.Menu(m_edit, tearoff=0)
+        self.m_py = m_py
+        self.autocomplete_var = tk.BooleanVar(value=self.config.get("autocomplete", True))
+        m_py.add_command(label="Show Suggestions", accelerator="Ctrl+Shift+Space",
+                         command=self.suggest)
+        m_py.add_checkbutton(label="Suggest While Typing", variable=self.autocomplete_var,
+                             command=self.set_autocomplete)
+        m_py.add_separator()
+        m_py.add_command(label="Show Help for Name", accelerator="Ctrl+K",
+                         command=lambda: self.intel.help_here())
+        m_py.add_command(label="Go to Definition", accelerator="F12",
+                         command=lambda: self.intel.go_to_definition())
+        m_py.add_command(label="Go Back", accelerator="Alt+Left",
+                         command=lambda: self.intel.go_back())
+        m_py.add_command(label="Rename Symbol…", accelerator="F2",
+                         command=lambda: self.intel.rename())
+        m_py.add_separator()
+        m_py.add_command(label="(Ctrl+Click a name to go to its definition)", state="disabled")
+        m_edit.add_cascade(label="Python Code", menu=m_py)
+        m_edit.add_separator()
         m_edit.add_command(label="Format Document", accelerator="Ctrl+Shift+I",
                            command=self.format_document)
         self.format_on_save_var = tk.BooleanVar(value=self.config.get("format_on_save", False))
@@ -1704,7 +1726,7 @@ class PyEditor:
         menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Run" + MENU_PAD, menu=m_run)
         self.root.config(menu=menubar)
         self.menus = [menubar, m_file, self.m_tmpl, self.m_recent, m_edit, self.m_fold,
-                      self.m_cur, m_view, self.m_acc, m_lang, m_theme, m_font,
+                      self.m_cur, self.m_py, m_view, self.m_acc, m_lang, m_theme, m_font,
                       m_ext, m_run]
 
         self.chrome = []        # frames/labels painted in the gutter color
@@ -2065,6 +2087,7 @@ class PyEditor:
         self.findbar.apply_theme(t)
         self.search.apply_theme(t)
         self.split.apply_theme(t)
+        self.intel.apply_theme(t)
         if getattr(self, "course", None):
             self.course.apply_theme(t)
         self.refresh_keyboard_access()
@@ -2491,6 +2514,11 @@ class PyEditor:
             ("<Alt-Shift-Up>", lambda: self.mc().add_vertical(-1)),
             ("<Alt-Shift-Down>", lambda: self.mc().add_vertical(1)),
             ("<Control-backslash>", self.toggle_split),
+            ("<Control-Shift-space>", self.suggest),
+            ("<Control-k>", lambda: self.intel.help_here()),
+            ("<F12>", lambda: self.intel.go_to_definition()),
+            ("<Alt-Left>", lambda: self.intel.go_back()),
+            ("<F2>", lambda: self.intel.rename()),
             ("<Control-U>", lambda: self.show_panel_focus("output")),
             ("<Control-M>", lambda: self.show_panel_focus("debugger")),
             ("<Control-G>", lambda: self.show_panel_focus("git")),
@@ -2536,6 +2564,7 @@ class PyEditor:
         t.bind("<ButtonRelease-1>", lambda e: self.after_cursor_move())
         if t is doc.text:
             t.bind("<Configure>", lambda e: doc.gutter.redraw())
+        self.intel.attach(doc, t)        # last, so its bindings add to the ones above
 
     def add_ext_binding(self, seq, callback):
         self._ext_keymap.append((seq, callback))
@@ -3729,6 +3758,21 @@ class PyEditor:
     def mc(self):
         return multicursor.attach(self, self.text, INDENT)
 
+    def suggest(self):
+        """Ctrl+Shift+Space: show suggestions for the cursor now."""
+        if self.intel.typing_elsewhere():
+            return
+        if not self.doc or self.doc.lang != "python":
+            self.flash_status("Suggestions work in Python files.", 3)
+            return
+        self.intel.request(self.doc, self.text, manual=True)
+
+    def set_autocomplete(self):
+        self.config["autocomplete"] = self.autocomplete_var.get()
+        self.save_config()
+        if not self.autocomplete_var.get():
+            self.intel.hide()
+
     def find_in_files(self):
         t = self.text if self.doc else None
         sel = ""
@@ -4107,7 +4151,9 @@ class PyEditor:
                 "Ctrl+Shift+V (in a .md file): Markdown Preview; F6 moves into it\n"
                 "Ctrl+F / Ctrl+H: find / replace (F3 next)   Ctrl+Shift+F: find in files\n"
                 "Ctrl+Shift+[ / ]: fold / unfold   Ctrl+\\: split editor\n"
-                "Ctrl+Shift+Up/Down or Ctrl+D: more cursors (Escape: back to one)\n\n"
+                "Ctrl+Shift+Up/Down or Ctrl+D: more cursors (Escape: back to one)\n"
+                "Python: Ctrl+Shift+Space suggestions   Ctrl+K help for a name\n"
+                "F12 go to definition (Alt+Left back)   F2 rename everywhere\n\n"
                 "Read aloud (View > Accessibility):\n"
                 "Ctrl+Alt+A: read aloud on/off (then moving between lines reads each line)\n"
                 "Ctrl+Alt+R: read this line   Ctrl+Alt+E: read problems\n"

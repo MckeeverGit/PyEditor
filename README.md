@@ -215,6 +215,33 @@ menu has your fixed-width fonts.
 - Pick any open file from the top of the new side, or keep the same file to see two places
   in it at once. Both sides edit the same text.
 
+## Python code help
+These work in Python files, offline, and are in **Edit > Python Code**.
+
+**Autocomplete**
+- A list of suggestions appears as you type: after a dot (`math.`, `self.`, `name.`), or
+  after the first two letters of a name.
+- Suggestions come from your file, your other project files, Python's built-in names and
+  the standard library. Up/Down choose, **Enter** or **Tab** inserts, **Escape** closes.
+- **Ctrl+Shift+Space** shows the list any time. Turn off the automatic list with
+  **Suggest While Typing**.
+
+**Help for any name**
+- Rest the mouse on a name, or press **Ctrl+K**, to see what it is, what to pass it, its help
+  text and where it's defined. With Read Aloud on, Ctrl+K reads it out.
+
+**Go to Definition**
+- **F12** or **Ctrl+Click** on a name jumps to where it's defined, even in another file of
+  your project. **Alt+Left** goes back to where you were.
+
+**Rename Symbol**
+- Put the cursor on a variable, function, class, parameter or attribute and press **F2**.
+  It's renamed everywhere it's used. Strings, comments and other things that just happen
+  to share the name are left alone.
+- Files in your project that import it are changed too. You see every change first, and
+  those files are changed in tabs, not saved, so you can check them.
+- One Ctrl+Z undoes the rename in each file.
+
 **Open Recent, Auto Save and crash recovery**
 - File > **Open Recent** lists your last files and folders.
 - File > **Auto Save** saves files a moment after you stop typing (untitled files wait for
@@ -427,6 +454,10 @@ Edit > **Tab Expands Snippets**.
 | Alt+Click, Ctrl+Shift+Up/Down | Add a cursor |
 | Ctrl+D / Ctrl+Shift+L | Add the next copy / every copy of the selection as a cursor |
 | Ctrl+\\ | Split editor |
+| Ctrl+Shift+Space | Show suggestions (Python) |
+| Ctrl+K | Help for the name at the cursor |
+| F12 or Ctrl+Click / Alt+Left | Go to Definition / go back |
+| F2 | Rename Symbol |
 
 ## Your files
 Everything you can customize lives in `~/.config/pyeditor/`:
@@ -457,6 +488,8 @@ findreplace.py              Find / Replace and Find in Files
 folding.py                  code folding
 multicursor.py              multiple cursors
 recovery.py                 crash recovery (backup copies of unsaved work)
+pyintel.py                  Python code understanding: suggestions, help, definitions, rename
+intelui.py                  the suggestion list, help pop-up, Go to Definition and Rename
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained
@@ -521,6 +554,12 @@ things until Tk adds that. If something doesn't work for you, please
   time limit, so a pattern that would take forever can't freeze PyEditor or lose your work.
   Search results show invisible control characters and text-direction marks as `⟨U+202E⟩`,
   so a line can't disguise what it really says.
+- **Python code help** reads your project's files but never runs them, so opening someone
+  else's project can't run its code. To list what's in Python's own standard modules
+  (`math`, `json`…), it imports them in a separate, isolated helper that ignores your
+  project folder and Python environment settings. The few standard modules that do
+  something when imported are never imported. Rename never saves files for you, and
+  never follows links out of your project.
 - **Extensions** are programs with the same access as you. PyEditor asks before running a
   new one, and again whenever one changes. Only allow extensions you trust.
 - **Downloaded libraries** (the Claude library and Ruff) are pinned to exact versions and
