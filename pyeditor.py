@@ -3791,7 +3791,12 @@ class PyEditor:
         if not os.path.splitext(path)[1]:
             os.makedirs(path, exist_ok=True)
         try:
-            subprocess.Popen(["xdg-open", path])
+            if sys.platform == "win32":
+                os.startfile(path)                      # File Explorer
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", path])        # Finder
+            else:
+                subprocess.Popen(["xdg-open", path])    # Linux: Files
         except OSError:
             messagebox.showinfo(APP_NAME, f"The folder is:\n{path}")
 

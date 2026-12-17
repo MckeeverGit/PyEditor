@@ -7,6 +7,10 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [0.7.0] - 2026-12-17
 
+### Fixed
+- Theme > Open Themes Folder works on a Mac (Finder) and Windows (File Explorer), not just
+  Linux.
+
 ### Added
 - **Installers for other computers** (`packaging/`): a `.deb` for Ubuntu/Debian, a
   `.flatpak` for any Linux (it builds its own Python with Tk; git, the terminal and the file
@@ -20,6 +24,9 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - **On a Mac:** ⌘ works for the keyboard shortcuts, files open from Finder, and ⌘Q asks
   about unsaved changes.
 - The GIT tab and the Ubuntu file chooser work inside the Flatpak (through the host).
+- **Theme guide for every computer:** `HOW-TO-CHANGE-THEMES.txt` now says where the themes
+  folder is on Linux (install.sh, .deb, Flatpak, snap), Mac and Windows, and how to reach
+  the hidden folder and edit theme files safely on each.
 - **README updated:** how to build and install on other computers (.deb, Flatpak, Mac),
   the TERMINAL tab, the Ctrl+` shortcut, and the new files in the project layout.
 - **New logo and app icon** (designed by William McKeever): the splash screen shows the

@@ -3,15 +3,57 @@
 ==============================================================
 
 A theme is a small text file ending in .json that lists colors.
-PyEditor loads every .json file in your themes folder:
+PyEditor loads every .json file in your themes folder.
 
+Quickest way there, on any computer: Theme menu > Open Themes Folder.
+It opens the folder in Files (Linux), Finder (Mac) or File Explorer
+(Windows).
+
+
+--------------------------------------------------------------
+  WHERE THE THEMES FOLDER IS
+--------------------------------------------------------------
+
+LINUX (Ubuntu and others)
     ~/.config/pyeditor/themes/
+    i.e.  /home/YOUR-NAME/.config/pyeditor/themes/
 
-(Quickest way there: Theme menu > Open Themes Folder.)
+    - Installed with install.sh, the .deb or the Flatpak: the
+      folder above. (The Flatpak uses the same folder, so your
+      themes work in both.)
+    - Installed from the App Center (snap):
+          ~/snap/pyeditor/current/.config/pyeditor/themes/
+    - Folders starting with a dot are hidden. In Files, press
+      Ctrl+H to show them.
 
-If you installed PyEditor from the App Center (snap), the folder is:
+MAC
+    ~/.config/pyeditor/themes/
+    i.e.  /Users/YOUR-NAME/.config/pyeditor/themes/
 
-    ~/snap/pyeditor/current/.config/pyeditor/themes/
+    - Finder hides folders starting with a dot. To get there:
+      in Finder choose Go > Go to Folder... (Shift+Command+G),
+      type  ~/.config/pyeditor/themes  and press Return.
+      Or press Shift+Command+. (period) to show hidden folders.
+    - Edit theme files in PyEditor itself or in TextEdit. In
+      TextEdit, choose Format > Make Plain Text first, and turn off
+      "smart quotes" (Edit > Substitutions), or the quotes break
+      the file.
+
+WINDOWS
+    C:\Users\YOUR-NAME\.config\pyeditor\themes\
+
+    - Paste  %USERPROFILE%\.config\pyeditor\themes  into File
+      Explorer's address bar and press Enter.
+    - Edit theme files in PyEditor itself or in Notepad. When
+      saving from Notepad, set "Save as type" to "All files" so the
+      name stays  My Theme.json  and not  My Theme.json.txt .
+      (To see the real endings: View > Show > File name extensions.)
+    - PyEditor has no Windows installer yet. It runs from its
+      folder with Python from python.org:  py pyeditor.py
+      (The TERMINAL tab needs Linux or macOS.)
+
+The rest of this guide is the same on every computer. Where it
+says Ctrl, Mac users can press Command instead.
 
 
 --------------------------------------------------------------
@@ -128,6 +170,9 @@ Color names like "red", "navy" or "salmon" also work.
 
 To pick colors, use any online "color picker", or the one in
 GIMP / Inkscape / LibreOffice, and copy the #code it gives you.
+On a Mac, the Digital Color Meter app (in Applications > Utilities)
+shows the color of anything on screen; on Windows, PowerToys has a
+Color Picker (Win+Shift+C).
 
 Tips
 - Dark themes: keep "bg" very dark and "fg" light (not pure white;
