@@ -10,6 +10,7 @@ hands its result to the UI through app._queue, because tkinter isn't thread-safe
 
 import hashlib
 import importlib
+import json
 import os
 import platform
 import re
@@ -19,6 +20,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import time
 import urllib.request
 import webbrowser
 import tkinter as tk
@@ -29,6 +31,19 @@ DATA_DIR = os.path.join(os.environ.get("XDG_DATA_HOME")
                         or os.path.join(os.path.expanduser("~"), ".local", "share"), "pyeditor")
 PYLIB_DIR = os.path.join(DATA_DIR, "pylib")     # where PyEditor installs the anthropic library
 BIN_DIR = os.path.join(DATA_DIR, "bin")         # where PyEditor keeps its copy of `ant`
+CHATS_DIR = os.path.join(DATA_DIR, "chats")   # saved conversations (readable only by you)
+MAX_CHATS = 50                                 # older chats are deleted
+NOTES_PATH = NOTES_DEFAULT = os.path.join(os.environ.get("XDG_CONFIG_HOME")
+                          or os.path.join(os.path.expanduser("~"), ".config"),
+                          "pyeditor", "claude-notes.md")
+NOTES_TEMPLATE = """# My learning notes
+
+Claude reads this file at the start of every chat, so it knows what you've learned
+and what you're working on. Write anything that helps: topics you've covered, what
+you find tricky, what you want to learn next. You can paste a summary of an earlier
+lesson here, too. "Save to my notes" in the Claude panel adds to it for you.
+
+"""
 IN_SNAP = bool(os.environ.get("SNAP"))
 SNAP_ANT = os.path.join(os.environ.get("SNAP", "/nonexistent"), "bin", "ant")
 SDK_PACKAGES = ["anthropic", "keyring"]
@@ -72,7 +87,17 @@ helpful. A message without the block means the file hasn't changed since the las
 
 PyEditor basics you can point to: F5 runs the file, Shift+F5 stops it; the Output panel shows \
 what the program prints; the Debugger panel lists errors with the line, stack and variables; \
-Ctrl+/ comments lines; Tab/Shift+Tab indent; File > New Website makes an HTML/CSS/JS starter."""
+Ctrl+/ comments lines; Tab/Shift+Tab indent; File > New Website makes an HTML/CSS/JS starter.
+
+The person may keep learning notes, given below in <learning_notes>: what they've learned, \
+find tricky and want to learn next. Use them to pitch explanations at their level and build \
+on what they already know. Don't recite the notes back to them."""
+
+SUMMARY_PROMPT = """Write 1 to 4 short bullet points for my learning notes about this \
+conversation: concepts I learned or practiced, mistakes worth remembering, and what to try \
+next. Write them to me in plain words ("You learned..."). If I'm following a course in my \
+notes, make the last bullet say exactly where I am, like "Finished Lesson 1.2 (quiz \
+passed). Next: Lesson 1.3." Markdown bullets only, no heading or intro."""
 
 
 # ------------------------------------------------------------------ library + keyring
@@ -209,6 +234,72 @@ def download_ant():
         return None, f"Couldn't download the sign-in tool ({ex}). Check your internet connection."
 
 
+# ------------------------------------------------------------------ notes & saved chats
+def read_notes():
+    """The learning notes, or "" if there are none beyond the starter text."""
+    try:
+        with open(NOTES_PATH, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return ""
+    return "" if text.strip() == NOTES_TEMPLATE.strip() else text.strip()
+
+
+def ensure_notes_file():
+    if not os.path.exists(NOTES_PATH):
+        os.makedirs(os.path.dirname(NOTES_PATH), exist_ok=True)
+        with open(NOTES_PATH, "w", encoding="utf-8") as f:
+            f.write(NOTES_TEMPLATE)
+    return NOTES_PATH
+
+
+def _write_private(path, text):
+    """Write a file only your user account can read, replacing it in one step."""
+    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
+    tmp = path + ".part"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def list_chats():
+    """Saved chats, newest first: [{"id", "title", "updated"}]."""
+    chats = []
+    try:
+        names = os.listdir(CHATS_DIR)
+    except OSError:
+        return chats
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(CHATS_DIR, name), encoding="utf-8") as f:
+                data = json.load(f)
+            chats.append({"id": data["id"], "title": data.get("title") or "Chat",
+                          "updated": data.get("updated", 0)})
+        except (OSError, ValueError, KeyError):
+            continue
+    return sorted(chats, key=lambda c: c["updated"], reverse=True)
+
+
+def load_chat_file(chat_id):
+    try:
+        with open(os.path.join(CHATS_DIR, chat_id + ".json"), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def block_dict(block):
+    """A reply block as plain JSON, exactly as the API sent it (so it can be sent back)."""
+    if isinstance(block, dict):
+        return block
+    if hasattr(block, "to_dict"):
+        return block.to_dict(exclude_none=True)
+    return {"type": "text", "text": getattr(block, "text", "")}
+
+
 # ------------------------------------------------------------------ the panel
 class ClaudePanel:
     def __init__(self, app, parent):
@@ -217,7 +308,13 @@ class ClaudePanel:
         self.client = None
         self.auth_kind = None       # "key" or "console"
         self.session_key = None     # an API key kept only in memory (no keyring available)
-        self.history = []           # messages sent to the API
+        self.history = []           # messages sent to the API (plain JSON)
+        self.display = []           # what the transcript shows: [("you"|"claude", text)]
+        self.chat_id = None         # file name of this chat in CHATS_DIR
+        self._restored = False      # reopened the last chat yet?
+        self._notes_mark = 0        # history length when progress was last saved to notes
+        self._notes_pending = 0
+        self._chat_notes = None     # the learning notes this chat's instructions contain
         self.busy = False
         self._cancel = False
         self._reply = ""
@@ -228,11 +325,13 @@ class ClaudePanel:
         self._login_proc = None
         self._code_widgets = []
         self.session_cost = 0.0
+        self.set_notes_path(self.cfg.get("claude_notes_path"), save=False)
         self.model = self.cfg.get("claude_model", DEFAULT_MODEL)
         if self.model not in [m[0] for m in MODELS]:
             self.model = DEFAULT_MODEL
         self.model_var = tk.StringVar(value=self.model)
         self.attach_var = tk.BooleanVar(value=self.cfg.get("claude_attach_file", True))
+        self.autosave_var = tk.BooleanVar(value=self.cfg.get("claude_autosave_notes", True))
 
         ui = app.ui_font
         self.frame = tk.Frame(parent)
@@ -240,6 +339,7 @@ class ClaudePanel:
         self.close_btn = app.small_button(bar, "×", self.close)
         self.gear = app.small_button(bar, "⚙", self.show_menu)
         self.new_btn = app.small_button(bar, "＋", self.new_chat)
+        self.hist_btn = app.small_button(bar, "☰", lambda: self.show_chats_menu(self.hist_btn))
         self.body = tk.Frame(self.frame)
         self.body.pack(fill="both", expand=True)
         app.chrome += [self.frame, self.body]
@@ -322,9 +422,15 @@ class ClaudePanel:
         self.send_btn.pack(side="left", fill="y", padx=(app_px(app, 6), 0))
         self.input.bind("<Return>", self._on_enter)
         self.input.bind("<KP_Enter>", self._on_enter)
-        self.footer = tk.Label(self.chat, font=app.ui_font, anchor="w", padx=app_px(app, 10))
-        self.footer.pack(fill="x", pady=(0, app_px(app, 4)))
-        app.chrome += [self.connect, self.chat, tframe, self.actions, irow, self.code_row]
+        frow = tk.Frame(self.chat)
+        frow.pack(fill="x", pady=(0, app_px(app, 4)))
+        self.notes_link = tk.Label(frow, text="Save to my notes", font=app.ui_font,
+                                   padx=app_px(app, 10), cursor="hand2")
+        self.notes_link.pack(side="right")
+        self.notes_link.bind("<Button-1>", lambda e: self.save_to_notes())
+        self.footer = tk.Label(frow, font=app.ui_font, anchor="w", padx=app_px(app, 10))
+        self.footer.pack(side="left", fill="x", expand=True)
+        app.chrome += [self.connect, self.chat, tframe, self.actions, irow, self.code_row, frow]
 
         self.menu = tk.Menu(self.frame, tearoff=0)
         app.menus.append(self.menu)
@@ -363,6 +469,12 @@ class ClaudePanel:
     def show_chat(self):
         self.connect.pack_forget()
         self.chat.pack(fill="both", expand=True)
+        if not self._restored:
+            self._restored = True
+            last = self.cfg.get("claude_last_chat")
+            if last and not self.history and self.open_chat(last, quiet=True):
+                self._note("Here's your last chat. Click ＋ for a new one, or ☰ for "
+                           "older chats.")
         if not self.tw.get("1.0", "end-1c").strip():
             self._note("Hi! Ask me anything about your code. I can see the file you have "
                        "open. Press Enter to send, Shift+Enter for a new line.")
@@ -411,6 +523,7 @@ class ClaudePanel:
         for b in self.action_btns:
             b.configure(bg=chip, fg=fg)
         self.footer.configure(bg=side, fg=dim)
+        self.notes_link.configure(bg=side, fg=t["defname"])
         tw = self.tw
         tw.configure(bg=bg, fg=fg, selectbackground=t["select"], inactiveselectbackground=t["select"],
                      insertbackground=bg)
@@ -453,6 +566,18 @@ class ClaudePanel:
         m.add_checkbutton(label="Show Claude my open file", variable=self.attach_var,
                           command=self.set_attach)
         m.add_command(label="New Chat", command=self.new_chat)
+        past = tk.Menu(m, tearoff=0)
+        self._fill_chats_menu(past)
+        m.add_cascade(label="Past Chats", menu=past)
+        if self.chat_id:
+            m.add_command(label="Delete This Chat", command=self.delete_chat)
+        m.add_separator()
+        m.add_command(label="Learning Notes…", command=self.open_notes)
+        m.add_command(label="Use a Different Notes File…", command=self.choose_notes)
+        m.add_command(label="New Notes File…", command=self.new_notes)
+        m.add_command(label="Save This Chat to My Notes", command=self.save_to_notes)
+        m.add_checkbutton(label="Save My Progress to Notes When Closing",
+                          variable=self.autosave_var, command=self.set_autosave)
         m.add_separator()
         if self.client:
             how = ("with an API key" if self.auth_kind == "key"
@@ -475,6 +600,10 @@ class ClaudePanel:
         self.cfg["claude_model"] = self.model
         self.app.save_config()
         self.update_footer()
+
+    def set_autosave(self):
+        self.cfg["claude_autosave_notes"] = self.autosave_var.get()
+        self.app.save_config()
 
     def set_attach(self):
         self.cfg["claude_attach_file"] = self.attach_var.get()
@@ -719,7 +848,17 @@ class ClaudePanel:
             return
         context = self.build_context()
         self._append_user(show or question)
+        self.display.append(["you", show or question])
         content = (context + "\n\n" + question) if context else question
+        notes = read_notes()
+        if not self.history:
+            self._chat_notes = notes        # this chat's instructions are fixed from here on
+        if notes != self._latest_notes_in_chat():
+            # Notes changed during the chat: send the new version with this message.
+            update = ("<" + self.NOTES_UPDATE_TAG + ">\n" + notes + "\n</"
+                      + self.NOTES_UPDATE_TAG + ">\n(My learning notes were updated; "
+                      "this version replaces the one in your instructions.)")
+            content = [{"type": "text", "text": update}, {"type": "text", "text": content}]
         self.history.append({"role": "user", "content": content})
         self.busy, self._cancel, self._reply = True, False, ""
         self.send_btn.configure(text="Stop")
@@ -729,10 +868,7 @@ class ClaudePanel:
 
     def _stream_worker(self, client, messages, model, gen):
         anthropic = load_sdk()
-        kw = dict(model=model, max_tokens=16000, system=SYSTEM_PROMPT, messages=messages,
-                  cache_control={"type": "ephemeral"}, output_config={"effort": "medium"})
-        if model not in NO_SERVER_FALLBACK:
-            kw.update(betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+        kw = self._request(model, messages, notes=self._chat_notes)
         final, error = None, None
         try:
             with client.beta.messages.stream(**kw) as stream:
@@ -746,6 +882,45 @@ class ClaudePanel:
         except Exception as ex:
             error = self._friendly_error(anthropic, ex)
         self._ui(self._finish_reply, final, error, gen)
+
+    @staticmethod
+    def _request(model, messages, effort="medium", max_tokens=16000, notes=None):
+        """Build the request. `system` must stay identical for the whole chat: Claude's
+        earlier thinking is only valid after exactly the same instructions. So `notes` is
+        the copy of the learning notes this chat started with; later versions of the
+        notes travel inside user messages instead (see ask)."""
+        system = [{"type": "text", "text": SYSTEM_PROMPT}]
+        if notes is None:
+            notes = read_notes()
+        if notes:
+            system.append({"type": "text",
+                           "text": f"<learning_notes>\n{notes}\n</learning_notes>"})
+        betas = ["thinking-binding-controls-2026-08-01"]
+        kw = dict(model=model, max_tokens=max_tokens, system=system, messages=messages,
+                  cache_control={"type": "ephemeral"}, output_config={"effort": effort},
+                  # Safety net for chats saved before this rule (or anything else that
+                  # changed): drop thinking that no longer fits instead of failing.
+                  thinking={"type": "adaptive",
+                            "block_binding": {"prefix_mismatch_behavior": "drop_block"}})
+        if model not in NO_SERVER_FALLBACK:
+            betas.append("server-side-fallback-2026-07-01")
+            kw["fallbacks"] = "default"
+        kw["betas"] = betas
+        return kw
+
+    NOTES_UPDATE_TAG = "learning_notes_update"
+
+    def _latest_notes_in_chat(self):
+        """The newest version of the notes Claude has seen in this chat."""
+        latest = self._chat_notes
+        tag = "<" + self.NOTES_UPDATE_TAG + ">\n"
+        for m in self.history:
+            if m["role"] == "user" and isinstance(m["content"], list):
+                for b in m["content"]:
+                    t = b.get("text", "") if isinstance(b, dict) else ""
+                    if t.startswith(tag):
+                        latest = t[len(tag):].rsplit("\n</", 1)[0]
+        return latest
 
     def _on_text(self, text, gen):
         if gen != self._gen:
@@ -774,6 +949,8 @@ class ClaudePanel:
             self._render_reply(final=True)
             if self._reply.strip():
                 self.history.append({"role": "assistant", "content": self._reply.rstrip()})
+                self.display.append(["claude", self._reply.rstrip()])
+                self.save_chat()
             else:
                 self._forget_last_user()
             self._note("Stopped.")
@@ -785,8 +962,11 @@ class ClaudePanel:
             self._note("Claude can't help with that one. Try asking a different way.")
             return
         self._render_reply(final=True)
-        self.history.append({"role": "assistant", "content": self._echo_content(final.content)})
+        self.history.append({"role": "assistant",
+                             "content": [block_dict(b) for b in self._echo_content(final.content)]})
+        self.display.append(["claude", self._reply])
         self._add_cost(final)
+        self.save_chat()
         if final.stop_reason == "max_tokens":
             self._note("That reply hit the length limit. Ask \"continue\" for the rest.")
 
@@ -794,14 +974,18 @@ class ClaudePanel:
     def _echo_content(blocks):
         """The reply's content to send back next time. After a mid-reply switch to a
         fallback model, only text and the fallback marker are kept before the switch."""
-        last_fb = max((i for i, b in enumerate(blocks) if b.type == "fallback"), default=-1)
+        def kind(b):
+            return b["type"] if isinstance(b, dict) else b.type
+        last_fb = max((i for i, b in enumerate(blocks) if kind(b) == "fallback"), default=-1)
         return [b for i, b in enumerate(blocks)
-                if i >= last_fb or b.type in ("text", "fallback")]
+                if i >= last_fb or kind(b) in ("text", "fallback")]
 
     def _forget_last_user(self):
         if self.history and self.history[-1]["role"] == "user":
             self.history.pop()
             self._last_ctx_sig = None
+        if self.display and self.display[-1][0] == "you":
+            self.display.pop()
 
     def _add_cost(self, final):
         u = final.usage
@@ -812,7 +996,7 @@ class ClaudePanel:
         self.session_cost += (tokens_in * price[0] + (u.output_tokens or 0) * price[1]) / 1e6
         self.update_footer()
 
-    def new_chat(self):
+    def new_chat(self, show=True):
         self._gen += 1          # any reply still arriving belongs to the old chat
         if self.busy:
             self.busy = False
@@ -820,24 +1004,269 @@ class ClaudePanel:
         if self._render_job:
             self.app.root.after_cancel(self._render_job)
             self._render_job = None
-        self.history = []
+        self.history, self.display, self.chat_id = [], [], None
+        self._chat_notes = None
+        self._notes_mark = 0
+        self._restored = True
+        if self.cfg.get("claude_last_chat"):
+            self.cfg["claude_last_chat"] = None
+            self.app.save_config()
         self._last_ctx_sig = None
         self._clear_code_widgets()
         self.tw.configure(state="normal")
         self.tw.delete("1.0", "end")
         self.tw.configure(state="disabled")
-        if self.client:
+        if self.client and show:
             self.show_chat()
+
+    # saved chats ---------------------------------------------------------
+    def save_chat(self):
+        if not self.history:
+            return
+        if not self.chat_id:
+            self.chat_id = time.strftime("%Y%m%d-%H%M%S-") + os.urandom(3).hex()
+        title = next((t for who, t in self.display if who == "you"), "Chat")
+        title = " ".join(title.split())
+        data = {"id": self.chat_id, "title": title[:60] + ("…" if len(title) > 60 else ""),
+                "updated": time.time(), "model": self.model, "notes_mark": self._notes_mark,
+                "notes": self._chat_notes,
+                "history": self.history, "display": self.display}
+        try:
+            _write_private(os.path.join(CHATS_DIR, self.chat_id + ".json"),
+                           json.dumps(data, ensure_ascii=False))
+        except (OSError, TypeError, ValueError) as ex:
+            self._note(f"Couldn't save this chat: {ex}", "err")
+            return
+        if self.cfg.get("claude_last_chat") != self.chat_id:
+            self.cfg["claude_last_chat"] = self.chat_id
+            self.app.save_config()
+        for old in list_chats()[MAX_CHATS:]:
+            try:
+                os.remove(os.path.join(CHATS_DIR, old["id"] + ".json"))
+            except OSError:
+                pass
+
+    def open_chat(self, chat_id, quiet=False):
+        """Show a saved chat and continue it. Returns True if it was found."""
+        data = load_chat_file(chat_id)
+        if not data:
+            if not quiet:
+                self._note("That chat couldn't be opened.", "err")
+            return False
+        self.new_chat(show=False)
+        self.chat_id = data["id"]
+        self.history = data.get("history", [])
+        self.display = data.get("display", [])
+        self._notes_mark = data.get("notes_mark", len(self.history))
+        # Older saved chats didn't keep their notes: use today's (the safety net in
+        # _request drops any thinking that no longer fits).
+        self._chat_notes = data["notes"] if "notes" in data else read_notes()
+        self.cfg["claude_last_chat"] = self.chat_id
+        self.app.save_config()
+        self.tw.configure(state="normal")
+        for who, text in self.display:
+            if who == "you":
+                self.tw.configure(state="disabled")
+                self._append_user(text)
+                self.tw.configure(state="normal")
+            else:
+                self.tw.insert("end", "\nClaude\n", ("claude_label",))
+                render_markdown(self, text, True)
+        self.tw.configure(state="disabled")
+        self.tw.see("end")
+        return True
+
+    def delete_chat(self):
+        if not self.chat_id or not messagebox.askyesno(
+                "Claude", "Delete this chat? This can't be undone.", parent=self.app.root):
+            return
+        try:
+            os.remove(os.path.join(CHATS_DIR, self.chat_id + ".json"))
+        except OSError:
+            pass
+        self.new_chat()
+
+    def _fill_chats_menu(self, menu):
+        chats = list_chats()
+        if not chats:
+            menu.add_command(label="No saved chats yet", state="disabled")
+        for c in chats[:20]:
+            when = time.strftime("%b %d", time.localtime(c["updated"]))
+            mark = "• " if c["id"] == self.chat_id else "   "
+            menu.add_command(label=f"{mark}{when}   {c['title']}",
+                             command=lambda i=c["id"]: self.open_chat(i))
+        self.app.menus.append(menu)
+        t = getattr(self, "_theme", None)
+        if t:
+            t = t[0]
+            menu.configure(bg=t["gutter_bg"], fg=t["fg"], activebackground=t["select"],
+                           activeforeground=t["fg"], disabledforeground=t["gutter_fg"], bd=0)
+
+    def show_chats_menu(self, anchor):
+        if not self.client:
+            return
+        m = tk.Menu(self.frame, tearoff=0)
+        self._fill_chats_menu(m)
+        try:
+            m.tk_popup(anchor.winfo_rootx(), anchor.winfo_rooty() + anchor.winfo_height())
+        finally:
+            m.grab_release()
+
+    # learning notes ------------------------------------------------------
+    def set_notes_path(self, path, save=True):
+        """Where the learning notes live (default: ~/.config/pyeditor/claude-notes.md)."""
+        global NOTES_PATH
+        NOTES_PATH = os.path.expanduser(path) if path else NOTES_DEFAULT
+        if save:
+            self.cfg["claude_notes_path"] = path or None
+            self.app.save_config()
+
+    def choose_notes(self):
+        """Pick an existing notes file."""
+        self._file_dialog(False, "Choose your learning notes file", self._use_notes_file)
+
+    def new_notes(self):
+        """Type a name for a new notes file (it's created with the starter text)."""
+        self._file_dialog(True, "Name your new notes file", self._use_notes_file)
+
+    def _file_dialog(self, save, title, done):
+        from filechooser import choose_path
+        done(choose_path(self.app.root, "save" if save else "open", title=title,
+                         initialdir=os.path.dirname(NOTES_PATH),
+                         initialfile="my-notes.md" if save else None, defaultextension=".md",
+                         filetypes=[("Notes (.md, .txt)", "*.md *.txt"), ("All files", "*")]))
+
+    def _use_notes_file(self, path):
+        if not path:
+            return
+        if not os.path.exists(path) and not path.lower().endswith((".md", ".txt")):
+            path += ".md"
+        created = not os.path.exists(path)
+        self.set_notes_path(path)
+        try:
+            ensure_notes_file()        # a new name gets the starter text; existing files are untouched
+        except OSError as ex:
+            messagebox.showerror("Claude", f"Couldn't create {path}: {ex}",
+                                 parent=self.app.root)
+            return
+        if created:
+            self.app.open_file(path)   # open it so you can start writing
+            self._note(f"Created {os.path.basename(path)}. Claude will read your notes "
+                       "from it from now on.")
+        else:
+            self._note(f"Claude will read your notes from {path}.")
+
+    def open_notes(self):
+        try:
+            path = ensure_notes_file()
+        except OSError as ex:
+            messagebox.showerror("Claude", f"Couldn't create the notes file: {ex}",
+                                 parent=self.app.root)
+            return
+        self.app.open_file(path)
+
+    def save_to_notes(self):
+        """Ask Claude for a few bullet points about this chat and add them to the notes."""
+        if not self.client or self.busy:
+            return
+        if not any(m["role"] == "assistant" for m in self.history):
+            self._note("Ask Claude something first, then save what you learned to your notes.")
+            return
+        self.busy = True
+        self.send_btn.configure(text="…")
+        self._note("Writing a summary for your notes…")
+        messages = list(self.history)
+        if messages[-1]["role"] == "user":
+            messages = messages[:-1]
+        messages.append({"role": "user", "content": SUMMARY_PROMPT})
+        self._notes_pending = len(self.history)
+        self._bg(self._notes_worker, self.client, messages, self.model, self._gen)
+
+    def _notes_worker(self, client, messages, model, gen):
+        anthropic = load_sdk()
+        text, error = "", None
+        try:
+            with client.beta.messages.stream(**self._request(model, messages, notes=self._chat_notes, effort="low",
+                                                             max_tokens=4000)) as stream:
+                final = stream.get_final_message()
+            if final.stop_reason == "refusal":
+                error = "Claude couldn't summarize this chat."
+            else:
+                text = "".join(b.text for b in final.content if b.type == "text").strip()
+                self._ui(self._add_cost, final)
+        except Exception as ex:
+            error = self._friendly_error(anthropic, ex)
+        self._ui(self._notes_done, text, error, gen)
+
+    def _notes_done(self, text, error, gen):
+        self.busy = False
+        self.send_btn.configure(text="Send")
+        if error or not text:
+            self._note(error or "Claude didn't write a summary. Try again.", "err")
+            return
+        entry = f"\n## {time.strftime('%B %d, %Y')}\n{text}\n"
+        try:
+            ensure_notes_file()
+            doc = next((d for d in self.app.docs if d.path
+                        and os.path.realpath(d.path) == os.path.realpath(NOTES_PATH)), None)
+            if doc and doc.modified:
+                # Your unsaved edits are in the open tab: add it there, and you save it.
+                doc.text.insert("end-1c", entry)
+                where = "to the open Learning Notes tab (save it to keep it)"
+            else:
+                with open(NOTES_PATH, "a", encoding="utf-8") as f:
+                    f.write(entry)
+                if doc:   # refresh the open tab so it shows the new notes
+                    with open(NOTES_PATH, encoding="utf-8") as f:
+                        content = f.read()
+                    doc.text.delete("1.0", "end")
+                    doc.text.insert("1.0", content)
+                    doc.text.edit_modified(False)
+                    self.app.update_tab(doc)
+                where = "to your learning notes"
+        except OSError as ex:
+            self._note(f"Couldn't save your notes: {ex}", "err")
+            return
+        self._notes_mark = self._notes_pending
+        self.save_chat()
+        self._insert("\nSaved " + where + ":\n", ("note",))
+        self.tw.configure(state="normal")
+        render_markdown(self, text, True)
+        self.tw.configure(state="disabled")
+        self.tw.see("end")
+
+    # closing -------------------------------------------------------------
+    def has_unsaved_learning(self):
+        return any(m["role"] == "assistant" for m in self.history[self._notes_mark:])
+
+    def before_close(self, timeout=30):
+        """PyEditor is closing: save the notes tab without asking, and (if you use notes)
+        add a summary of what you learned since the last save, so nothing is lost."""
+        for d in list(self.app.docs):
+            if (d.path and d.modified
+                    and os.path.realpath(d.path) == os.path.realpath(NOTES_PATH)):
+                self.app.save(d)
+        if not (self.autosave_var.get() and self.client and read_notes()):
+            return
+        if self.busy:   # a reply is still arriving: stop it and keep what came so far
+            self._cancel = True
+            end = time.monotonic() + 5
+            while self.busy and time.monotonic() < end:
+                self.app.root.update()
+                time.sleep(0.03)
+        if self.busy or not self.has_unsaved_learning():
+            return
+        self.app.status.configure(text="Saving your progress to your notes…")
+        self.save_to_notes()
+        end = time.monotonic() + timeout
+        while self.busy and time.monotonic() < end:
+            self.app.root.update()
+            time.sleep(0.03)
 
     # quick actions -------------------------------------------------------
     def explain_selection(self):
         doc = self.app.doc
-        sel = ""
-        if doc:
-            try:
-                sel = doc.text.get("sel.first", "sel.last")
-            except tk.TclError:
-                pass
+        sel = selected_text(doc.text) if doc else ""
         if not sel.strip():
             self.ask("Explain what the code around my cursor does, step by step.",
                      "Explain the code around my cursor")
@@ -864,11 +1293,9 @@ class ClaudePanel:
         if not doc or not self.attach_var.get():
             return ""
         src = doc.text.get("1.0", "end-1c")
-        try:
-            sel = doc.text.get("sel.first", "sel.last")
-            sel_line = int(doc.text.index("sel.first").split(".")[0])
-        except tk.TclError:
-            sel, sel_line = "", None
+        sel = selected_text(doc.text)
+        sel_line = (int(doc.text.index("sel.first").split(".")[0])
+                    if doc.text.tag_ranges("sel") else None)
         line = int(doc.text.index("insert").split(".")[0])
         problems = [f"line {p['line']}: {p['kind']}: {p['message']}" for p in doc.problems]
         err = app.runtime_error
@@ -928,7 +1355,7 @@ class ClaudePanel:
         self._render_job = None
         at_bottom = self.tw.yview()[1] > 0.98
         self.tw.configure(state="normal")
-        self.tw.delete("reply_start", "end")
+        self.tw.delete("reply_start", "end-1c")   # "end" would also eat the line break
         render_markdown(self, self._reply if self._reply else ("" if final else "…"), final)
         self.tw.configure(state="disabled")
         if at_bottom or final:
@@ -962,10 +1389,8 @@ class ClaudePanel:
             return
         t = doc.text
         t.edit_separator()
-        try:
+        if t.tag_ranges("sel"):
             t.delete("sel.first", "sel.last")
-        except tk.TclError:
-            pass
         t.insert("insert", code)
         t.edit_separator()
         t.focus_set()
@@ -978,10 +1403,9 @@ class ClaudePanel:
         self.app.status.configure(text="Code copied")
 
     def _copy_selection(self):
-        try:
-            self.copy_code(self.tw.get("sel.first", "sel.last"))
-        except tk.TclError:
-            pass
+        sel = selected_text(self.tw)
+        if sel:
+            self.copy_code(sel)
         return "break"
 
     def shutdown(self):
@@ -991,6 +1415,15 @@ class ClaudePanel:
 
 
 # ------------------------------------------------------------------ helpers
+def selected_text(text):
+    """The highlighted text, or "" if nothing is highlighted.
+
+    Always check tag_ranges first: asking PyEditor's code editor for a selection that
+    doesn't exist raises an error inside its change-tracking proxy, and tkinter re-raises
+    that from the main loop, which would close the whole app."""
+    return text.get("sel.first", "sel.last") if text.tag_ranges("sel") else ""
+
+
 def app_px(app, n):
     return max(1, int(round(n * getattr(app, "ui_scale", 1.0))))
 

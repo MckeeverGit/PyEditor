@@ -56,6 +56,7 @@ That adds **Extensions > (your extension) > UPPERCASE Selection**, with the shor
 |---|---|
 | `editor.add_menu_item(label, func, shortcut=None)` | Adds an item under Extensions > *your extension* |
 | `editor.add_toolbar_button(label, func)` | Adds a button to the toolbar |
+| `editor.add_snippet(language, prefix, body, description)` | Adds a Tab snippet, e.g. `editor.add_snippet("python", "hi", 'print("Hi, ${1:you}!")', "says hi")`. Body uses VS Code snippet syntax: `$1`, `${1:default}`, `$0` |
 | `editor.bind_key("Ctrl+Shift+K", func)` | Runs `func()` when the keys are pressed. Use `Ctrl`, `Alt`, `Shift` + a letter, or keys like `F6` |
 | `editor.add_syntax_rule(regex, color, bold=False, italic=False)` | Colors every match of a regular expression (see below) |
 | `editor.add_theme(name, colors, mode="dark", base=None)` | Adds a theme to the Theme menu. `colors` uses the same names as theme files (see HOW-TO-CHANGE-THEMES.txt) |

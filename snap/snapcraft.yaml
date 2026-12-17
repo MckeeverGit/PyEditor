@@ -56,6 +56,8 @@ parts:
     organize:
       pyeditor.py: opt/pyeditor/pyeditor.py
       claude_panel.py: opt/pyeditor/claude_panel.py
+      filechooser.py: opt/pyeditor/filechooser.py
+      snippets.py: opt/pyeditor/snippets.py
       data/pyeditor.png: opt/pyeditor/data/pyeditor.png
       EXTENSIONS.md: opt/pyeditor/EXTENSIONS.md
       HOW-TO-CHANGE-THEMES.txt: opt/pyeditor/HOW-TO-CHANGE-THEMES.txt

@@ -7,6 +7,52 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ### Added
 - This changelog.
+- **Saved chats** in the Claude panel: conversations are saved as you go, your last chat
+  is back when you reopen PyEditor, and **☰** (or ⚙ > Past Chats) reopens older ones.
+  The newest 50 are kept, in files only your user account can read. ⚙ > Delete This Chat
+  removes one.
+- **Learning notes** (`~/.config/pyeditor/claude-notes.md`): Claude reads them at the start
+  of every chat so it builds on what you already know. Open them with ⚙ > Learning Notes….
+  **Save to my notes** has Claude add a few bullet points about the current chat; if the
+  notes are open with unsaved edits, the bullet points go into that tab instead.
+- **Nothing lost on close:** when PyEditor closes, an open notes tab with unsaved edits is
+  saved without asking, and (if you use learning notes) Claude adds a summary of anything
+  you learned since the last "Save to my notes", including where you are in a course.
+  Turn it off with ⚙ > Save My Progress to Notes When Closing.
+- **Snippets for every language:** type a word like `for`, `def`, `!`, `flex` or `log`
+  and press Tab to insert ready-made code, then Tab through the blanks. 142 built-in
+  snippets for Python, HTML (with CSS/JS inside `<style>`/`<script>`), CSS, JavaScript,
+  JSON and text/Markdown; the status bar hints when Tab will insert one. Edit > Insert
+  Snippet… (Ctrl+Space) lists them all; Edit > My Snippets… holds your own in VS Code's
+  snippet format; Edit > Tab Expands Snippets turns it off. Extensions can add snippets
+  with `editor.add_snippet()`. New file `snippets.py`.
+- **Clearer Run and Stop:** each run is numbered and timed ("▶ Run 2: hello.py (started
+  11:12:05 PM)" … "Run 2 finished in 0.03 seconds"), so running again visibly does
+  something even when the output is the same. Stop is dimmed when nothing is running and
+  says so if pressed; a program that ignores Stop is ended after 1.5 seconds.
+- **Ubuntu's file chooser everywhere:** Open, Save As, Open Folder, the new-website folder
+  and the notes menus now use the system file chooser (with **New Folder**, bookmarks and
+  search) when it's available, instead of Tk's basic dialog. New file `filechooser.py`.
+- ⚙ > **Use a Different Notes File…** lets the learning notes live anywhere (for example
+  a course file in a projects folder), and ⚙ > **New Notes File…** creates one, which opens
+  in a tab ready to write in. Both use Ubuntu's own file chooser when it's available.
+  "Save to my notes" also records where you are in a course written in the notes.
+
+### Fixed
+- **Pressing Enter in the Claude panel closed PyEditor** when no code was selected in the
+  editor. The panel now checks for a selection before reading it.
+- Safety net: if a hidden error ever reaches PyEditor's main loop again, it's shown in the
+  Output panel and PyEditor keeps running instead of closing.
+- Claude's reply started on the same line as the "Claude" label.
+- The notes file chooser's folder drop-down closed as soon as the mouse moved.
+- Open and Save windows had no way to make a new folder (they now use Ubuntu's chooser).
+- Pressing Run again looked like it did nothing, and Stop gave no feedback, for programs
+  that finish instantly (see "Clearer Run and Stop" above).
+- **"Invalid `signature` in `thinking` block" error** after your learning notes changed
+  mid-chat. Each chat now keeps the instructions it started with, and newer notes are sent
+  along with your next message instead. As a safety net, the panel asks the API to drop
+  old thinking that no longer fits rather than fail (beta
+  `thinking-binding-controls-2026-08-01`), so older saved chats keep working too.
 
 ## [0.6.0] - 2026-12-16
 

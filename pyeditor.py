@@ -49,6 +49,8 @@ from tkinter import filedialog, messagebox, simpledialog, ttk, font as tkfont
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import claude_panel  # noqa: E402  (the Claude chat panel, next to this file)
+from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
+from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
 
 APP_NAME = "PyEditor"
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".config", "pyeditor.json")
@@ -740,6 +742,12 @@ class ExtensionAPI:
         if not self._app._loading:
             self._app.build_extensions_menu()
 
+    def add_snippet(self, language, prefix, body, description=""):
+        """Add a snippet: typing `prefix` then Tab inserts `body` (VS Code snippet syntax:
+        $1, ${1:default}, $0). language: "python", "html", "css", "javascript", "json"
+        or "text"."""
+        self._app.snippets.add(language, prefix, body, description)
+
     def add_toolbar_button(self, label, callback):
         b = tk.Button(self._app.toolbar, text=label, command=self._wrap(callback),
                       relief="flat", padx=10, pady=2, bd=0, cursor="hand2")
@@ -1180,6 +1188,7 @@ class PyEditor:
         self.set_ui_font(self.config.get("ui_font_family"), self.config.get("ui_font_size"),
                          save=False)
 
+        self.snippets = Snippets(self, os.path.join(CONFIG_DIR, "snippets"))
         self.build_ui()
         self.bind_keys()
         self.ensure_user_dirs()
@@ -1268,6 +1277,13 @@ class PyEditor:
         m_edit.add_command(label="Toggle Comment", accelerator="Ctrl+/", command=self.toggle_comment)
         m_edit.add_command(label="Select All", accelerator="Ctrl+A", command=self.select_all)
         m_edit.add_command(label="Go to Line…", accelerator="Ctrl+G", command=self.go_to_line_dialog)
+        m_edit.add_separator()
+        m_edit.add_command(label="Insert Snippet…", accelerator="Ctrl+Space",
+                           command=self.snippet_picker)
+        m_edit.add_command(label="My Snippets…", command=self.edit_my_snippets)
+        self.snippets_tab_var = tk.BooleanVar(value=self.config.get("snippets_tab", True))
+        m_edit.add_checkbutton(label="Tab Expands Snippets", variable=self.snippets_tab_var,
+                               command=self.set_snippets_tab)
         menubar.add_cascade(label=MENU_PAD + "Edit" + MENU_PAD, menu=m_edit)
 
         m_view = tk.Menu(menubar, tearoff=0)
@@ -1632,9 +1648,8 @@ class PyEditor:
             b.configure(bg=t["gutter_bg"], fg=t["fg"], activebackground=t["current_line"],
                         activeforeground=t["fg"], highlightthickness=0)
         self.run_btn.configure(fg=t["string"], activeforeground=t["string"])
-        self.stop_btn.configure(fg=t["error"], activeforeground=t["error"])
         self.tab_run.configure(fg=t["string"])
-        self.tab_stop.configure(fg=t["error"])
+        self.update_stop_buttons()
         self.theme_btn.configure(text="☀ Light" if t["mode"] == "dark" else "☾ Dark")
         for m in self.menus:
             m.configure(bg=t["gutter_bg"], fg=t["fg"], activebackground=t["select"],
@@ -2033,6 +2048,7 @@ class PyEditor:
             ("<Control-j>", lambda: self.toggle_view("show_panel")),
             ("<Control-l>", lambda: self.toggle_view("show_claude")),
             ("<Control-g>", self.go_to_line_dialog),
+            ("<Control-space>", self.snippet_picker),
             ("<Control-plus>", lambda: self.zoom(1)), ("<Control-equal>", lambda: self.zoom(1)),
             ("<Control-minus>", lambda: self.zoom(-1)),
             ("<F5>", self.run), ("<Shift-F5>", self.stop),
@@ -2059,6 +2075,7 @@ class PyEditor:
         t.bind("<Return>", self.on_return)
         t.bind("<KP_Enter>", self.on_return)
         t.bind("<Tab>", self.on_tab)
+        t.bind("<Escape>", lambda e: self.snippets.finish(t))
         t.bind("<ISO_Left_Tab>", self.on_shift_tab)
         t.bind("<Shift-Tab>", self.on_shift_tab)
         t.bind("<<Change>>", lambda e: doc.schedule_highlight())
@@ -2225,6 +2242,9 @@ class PyEditor:
         return None
 
     def on_tab(self, e):
+        if self.snippets.on_tab(self.text, self.doc.lang, self.doc.path):
+            self.after_cursor_move()
+            return "break"
         rng = self.selected_lines()
         if rng:
             for ln in range(rng[0], rng[1] + 1):
@@ -2234,6 +2254,8 @@ class PyEditor:
         return "break"
 
     def on_shift_tab(self, e):
+        if self.snippets.on_shift_tab(self.text):
+            return "break"
         rng = self.selected_lines() or ((int(self.text.index("insert").split(".")[0]),) * 2)
         for ln in range(rng[0], rng[1] + 1):
             lead = re.match(r" {0,4}", self.text.get(f"{ln}.0", f"{ln}.end")).group(0)
@@ -2282,6 +2304,100 @@ class PyEditor:
         doc.lang_override = None if lang == auto else lang
         self.highlight(doc)
         self.after_cursor_move()
+
+    # ----------------------------------------------------------- snippets
+    def set_snippets_tab(self):
+        self.config["snippets_tab"] = self.snippets_tab_var.get()
+        self.save_config()
+        self.after_cursor_move()
+
+    def edit_my_snippets(self):
+        """Open (creating if needed) your own snippets file for the current language."""
+        import snippets as snip
+        lang = self.snippets.lang_at(self.text, self.doc.lang) if self.doc else "python"
+        path = self.snippets.user_path(lang)
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(snip.USER_TEMPLATE % {"name": LANG_NAMES[lang],
+                                              "example": snip.EXAMPLES[lang]})
+        self.open_file(path)
+
+    def snippet_picker(self):
+        """A searchable list of the snippets for the language at the cursor."""
+        if not self.doc:
+            return
+        t = THEMES[self.theme_name]
+        text = self.text
+        lang = self.snippets.lang_at(text, self.doc.lang)
+        items = sorted(self.snippets.all_for(lang).items())
+        items = [(k, d, b) for k, (d, b) in items if b is not None]
+        win = tk.Toplevel(self.root)
+        win.title(f"Insert {LANG_NAMES[lang]} Snippet")
+        win.transient(self.root)
+        win.configure(bg=t["gutter_bg"], padx=px(12), pady=px(10))
+        common = dict(bg=t["gutter_bg"], fg=t["fg"], font=self.ui_font)
+        tk.Label(win, text="Type to search, Enter to insert. Tip: type the word on the "
+                 "left in your code and press Tab.", anchor="w", **common).pack(fill="x")
+        search = tk.StringVar()
+        entry = tk.Entry(win, textvariable=search, bg=t["bg"], fg=t["fg"],
+                         insertbackground=t["cursor"], relief="flat", font=self.ui_font,
+                         highlightthickness=1, highlightcolor=t["defname"],
+                         highlightbackground=blend(win, t["gutter_bg"], t["fg"], 0.2))
+        entry.pack(fill="x", pady=px(6))
+        lb = tk.Listbox(win, height=14, width=58, bg=t["bg"], fg=t["fg"], relief="flat",
+                        selectbackground=t["select"], selectforeground=t["fg"],
+                        highlightthickness=0, font=self.font, activestyle="none")
+        lb.pack(fill="both", expand=True)
+        if self.snippets.errors.get(lang):
+            tk.Label(win, text="Problem in your snippets file: " + self.snippets.errors[lang],
+                     anchor="w", wraplength=px(500), justify="left",
+                     **dict(common, fg=t["error"])).pack(fill="x", pady=(px(6), 0))
+        shown = []
+
+        def refill(*_):
+            q = search.get().strip().lower()
+            shown[:] = [it for it in items if q in it[0].lower() or q in it[1].lower()]
+            lb.delete(0, "end")
+            for k, d, _b in shown:
+                lb.insert("end", f"{k:<10} {d}")
+            if shown:
+                lb.selection_set(0)
+
+        def move(step):
+            if not shown:
+                return "break"
+            cur = lb.curselection()
+            i = max(0, min(len(shown) - 1, (cur[0] if cur else -1) + step))
+            lb.selection_clear(0, "end")
+            lb.selection_set(i)
+            lb.see(i)
+            return "break"
+
+        def choose(*_):
+            cur = lb.curselection()
+            if not shown or not cur:
+                return "break"
+            body = shown[cur[0]][2]
+            win.destroy()
+            text.focus_set()
+            if text.tag_ranges("sel"):
+                text.delete("sel.first", "sel.last")
+            self.snippets.insert(text, body, path=self.doc.path)
+            self.after_cursor_move()
+            return "break"
+
+        search.trace_add("write", refill)
+        entry.bind("<Down>", lambda e: move(1))
+        entry.bind("<Up>", lambda e: move(-1))
+        entry.bind("<Return>", choose)
+        lb.bind("<Double-Button-1>", choose)
+        lb.bind("<Return>", choose)
+        win.bind("<Escape>", lambda e: (win.destroy(), text.focus_set()))
+        refill()
+        entry.focus_set()
+        win.choose = choose          # handle for tests
+        return win
 
     def go_to_line_dialog(self):
         last = int(self.text.index("end-1c").split(".")[0])
@@ -2428,9 +2544,14 @@ class PyEditor:
         info = (f"{self.path or 'Untitled'}    Ln {line}, Col {int(col) + 1}    "
                 f"{LANG_NAMES[self.doc.lang]}")
         self.lang_var.set(self.doc.lang)
-        self.status.configure(text=f"{info}    ⛔ {msg}" if msg else
+        hint = None
+        if not msg and self.config.get("snippets_tab", True):
+            found = self.snippets.match(t, self.doc.lang)
+            if found:
+                hint = f"{info}    ⇥ Tab inserts: {found[1]}"
+        self.status.configure(text=hint or (f"{info}    ⛔ {msg}" if msg else
                               f"{info}    {self.theme_name}    "
-                              f"{self.font.cget('family')} {self.font.cget('size')}pt")
+                              f"{self.font.cget('family')} {self.font.cget('size')}pt"))
         self.doc.gutter.redraw()
 
     def match_bracket(self):
@@ -2467,8 +2588,8 @@ class PyEditor:
 
     # ----------------------------------------------------------- explorer
     def open_folder_dialog(self):
-        d = filedialog.askdirectory(initialdir=self.project_dir or self.config.get("last_dir"),
-                                    parent=self.root)
+        d = choose_path(self.root, "folder", title="Open Folder",
+                        initialdir=self.project_dir or self.config.get("last_dir"))
         if d:
             self.project_dir = d
             self.config["project_dir"] = d
@@ -2727,7 +2848,8 @@ class PyEditor:
 
     def open_dialog(self):
         known = " ".join(p for _, pats in FILETYPES.values() for p in pats.split())
-        paths = filedialog.askopenfilenames(
+        paths = choose_path(
+            self.root, "open_many", title="Open",
             filetypes=[("Code files", known)] + list(FILETYPES.values()) + [("All files", "*")],
             initialdir=self.config.get("last_dir"))
         for p in paths:
@@ -2786,9 +2908,12 @@ class PyEditor:
         doc = doc or self.doc
         lang = doc.lang
         types = [FILETYPES[lang]] + [v for k, v in FILETYPES.items() if k != lang]
-        p = filedialog.asksaveasfilename(defaultextension=LANG_EXT[lang],
-                                         filetypes=types + [("All files", "*")],
-                                         initialdir=self.project_dir or self.config.get("last_dir"))
+        p = choose_path(self.root, "save", title="Save As",
+                        defaultextension=LANG_EXT[lang],
+                        initialfile=(os.path.basename(doc.path) if doc.path
+                                     else "untitled" + LANG_EXT[lang]),
+                        filetypes=types + [("All files", "*")],
+                        initialdir=self.project_dir or self.config.get("last_dir"))
         if not p:
             return False
         doc.path = os.path.abspath(p)
@@ -2991,7 +3116,10 @@ class PyEditor:
                 d.minimap.redraw()
         self.refresh_debugger()
         self.show_panel("output")
-        self.write_output(f"▶ Running {doc.name}\n\n")
+        self.run_count = getattr(self, "run_count", 0) + 1
+        self.run_started = time.monotonic()
+        self.write_output(f"▶ Run {self.run_count}: {doc.name}   "
+                          f"(started {time.strftime('%-I:%M:%S %p')})\n\n")
         self.fire("run", doc.path)
         fd, self._report = tempfile.mkstemp(prefix="pyeditor-", suffix=".json")
         os.close(fd)
@@ -3011,6 +3139,7 @@ class PyEditor:
                  for s, tag in ((self.proc.stdout, None), (self.proc.stderr, "err"))]
         for p in pumps:
             p.start()
+        self.update_stop_buttons()
         threading.Thread(target=self._wait, args=(self.proc, pumps, self._report, lang),
                          daemon=True).start()
 
@@ -3041,7 +3170,15 @@ class PyEditor:
         self._queue.put((self.on_run_finished, (code, data)))
 
     def on_run_finished(self, code, data):
-        self.write_output(f"\n— finished (exit code {code}) —\n", None if code == 0 else "err")
+        took = time.monotonic() - getattr(self, "run_started", time.monotonic())
+        took = f"{took:.2f} seconds" if took < 10 else f"{took:.0f} seconds"
+        if getattr(self, "_stopped", False):
+            self._stopped = False
+            self.write_output(f"\n■ Stopped after {took}\n", "err")
+        else:
+            self.write_output(f"\n— Run {getattr(self, 'run_count', 1)} finished in {took} "
+                              f"(exit code {code}) —\n", None if code == 0 else "err")
+        self.update_stop_buttons()
         if not data:
             return
         self.runtime_error = data
@@ -3062,14 +3199,32 @@ class PyEditor:
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
+            self._stopped = True
             self.proc.terminate()
-            self.write_output("\n■ Stopped\n", "err")
+            proc = self.proc
+            # a program that ignores the polite request gets stopped for real
+            self.root.after(1500, lambda: proc.poll() is None and proc.kill())
+        else:
+            self.show_panel("output")
+            self.write_output("\nNothing is running: the program already finished. "
+                              "(Stop is for programs that keep going, like loops "
+                              "or windows.)\n")
+
+    def is_running(self):
+        return bool(self.proc and self.proc.poll() is None)
+
+    def update_stop_buttons(self):
+        """Stop is bright red while a program runs, and dimmed when there's nothing to stop."""
+        t = THEMES[self.theme_name]
+        fg = t["error"] if self.is_running() else t["gutter_fg"]
+        self.stop_btn.configure(fg=fg, activeforeground=fg)
+        self.tab_stop.configure(fg=fg)
 
     # ------------------------------------------------------------- themes
     def ensure_user_dirs(self):
         """Create the themes/extensions folders; the first time, copy in the examples."""
         seen = set(self.config.get("seen_examples", []))
-        for sub in ("themes", "extensions", "templates"):
+        for sub in ("themes", "extensions", "templates", "snippets"):
             dest = os.path.join(CONFIG_DIR, sub)
             os.makedirs(dest, exist_ok=True)
             for f in glob.glob(os.path.join(APP_DIR, "examples", sub, "*")):
@@ -3278,9 +3433,8 @@ class PyEditor:
         if not name or not name.strip():
             return
         name = name.strip()
-        parent = filedialog.askdirectory(title="Where should the website's folder go?",
-                                         initialdir=self.project_dir
-                                         or os.path.expanduser("~"), parent=self.root)
+        parent = choose_path(self.root, "folder", title="Where should the website's folder go?",
+                             initialdir=self.project_dir or os.path.expanduser("~"))
         if not parent:
             return
         folder = os.path.join(parent, re.sub(r"[^\w\- ]+", "", name).strip().replace(" ", "-")
@@ -3443,6 +3597,7 @@ class PyEditor:
             pass
 
     def quit(self):
+        self.claude.before_close()   # saves the learning notes, so nothing is lost
         for d in list(self.docs):
             if not self.maybe_save_changes(d):
                 return
@@ -3581,7 +3736,7 @@ def main():
     except tk.TclError:
         splash = None
     shown = time.monotonic()  # the splash stays up SPLASH_MS from when it appears
-    PyEditor(root, sys.argv[1:])
+    app = PyEditor(root, sys.argv[1:])
 
     def finish():
         if splash is not None:
@@ -3590,7 +3745,25 @@ def main():
         root.lift()
     elapsed = int((time.monotonic() - shown) * 1000)
     root.after(max(0, SPLASH_MS - elapsed), finish)
-    root.mainloop()
+    # Safety net: an error inside a Tk callback can be re-raised here, which would
+    # otherwise close PyEditor (and lose unsaved work). Report it and keep running.
+    while True:
+        try:
+            root.mainloop()
+            break
+        except Exception:
+            try:
+                if not root.winfo_exists():
+                    break
+            except tk.TclError:
+                break
+            report = traceback.format_exc()
+            print(report, file=sys.stderr)
+            try:
+                app.write_output("PyEditor hit an internal error but kept running. "
+                                 "Please report this:\n" + report, "err")
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

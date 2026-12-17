@@ -46,6 +46,15 @@ itself up automatically (about a minute).
   selection; Ctrl+Z undoes it) and **Copy**.
 - ⚙ picks the model: Opus (smartest), Sonnet (about half the price) or Haiku (cheapest).
   The bottom of the panel shows roughly what this session has cost.
+- **Saved chats:** every conversation is saved as you go, and your last chat is back the
+  next time you open PyEditor. **☰** (or ⚙ > Past Chats) reopens older ones; **＋** starts
+  a new one. The newest 50 are kept in `~/.local/share/pyeditor/chats/`, readable only by
+  your user account. ⚙ > Delete This Chat removes one.
+- **Learning notes:** Claude reads `~/.config/pyeditor/claude-notes.md` at the start of
+  every chat, so it knows what you've learned and what you're working on. Open it with
+  ⚙ > Learning Notes… and write anything that helps, such as a summary of an earlier
+  lesson. **Save to my notes** (bottom right of the panel) has Claude add a few bullet
+  points about the current chat.
 
 **Accounts and cost.** Sign-in uses a **Claude Console** account (platform.claude.com),
 which you can create while signing in. You pay per question from that account's credit,
@@ -89,6 +98,37 @@ they keep indentation lined up, but any font works. **Font > Choose Menu & Panel
 does the same for the menus, tabs, sidebar and panels. The quick-pick list under the Font
 menu has your fixed-width fonts.
 
+## Snippets
+Type a short word and press **Tab** to get a block of ready-made code. For example
+`for` in a Python file gives
+
+```python
+for item in items:
+    print(item)
+```
+
+with `item` selected: just type to replace it, then press **Tab** to jump to `items`,
+and Tab again for the last blank (Shift+Tab goes back, Escape finishes). When the word
+before the cursor is a snippet, the status bar says what Tab will insert.
+
+There are 142 built-in snippets for Python, HTML, CSS, JavaScript, JSON and text/Markdown
+files (HTML files get the CSS ones inside `<style>` and the JavaScript ones inside
+`<script>`). See them all with **Edit > Insert Snippet…** (Ctrl+Space). A few to try:
+
+| Language | Try |
+|---|---|
+| Python | `main`, `def`, `if`, `ife`, `for`, `forr`, `while`, `whilet`, `try`, `with`, `jload`, `jsave`, `class`, `inp`, `inpi`, `pf` |
+| HTML | `!` (whole page), `link`, `script`, `nav`, `ul`, `a`, `img`, `form`, `button`, `table` |
+| CSS | `reset`, `root`, `flex`, `center`, `grid`, `media`, `hover`, `shadow`, `radius` |
+| JavaScript | `log`, `fn`, `arrow`, `forof`, `qs`, `on`, `ready`, `fetch`, `timeout`, `save`, `load` |
+| JSON | `kv`, `kn`, `obj`, `arr` |
+| Text / Markdown | `entry` (dated notes heading), `today`, `h2`, `todo`, `code`, `link`, `table` |
+
+**Your own snippets:** Edit > **My Snippets…** opens `~/.config/pyeditor/snippets/<language>.json`
+for the language you're in. It uses VS Code's snippet format, so snippets made for VS Code
+work here too. They take effect when you save the file. Turn Tab expansion off with
+Edit > **Tab Expands Snippets**.
+
 ## Keyboard shortcuts
 | Keys | Does |
 |---|---|
@@ -102,7 +142,8 @@ menu has your fixed-width fonts.
 | Enter / Shift+Enter (in the Claude panel) | Send / new line |
 | Ctrl+G | Go to line |
 | Ctrl+/ | Comment / uncomment lines |
-| Tab / Shift+Tab | Indent / unindent (works on several lines) |
+| Tab / Shift+Tab | Indent / unindent (works on several lines); after a snippet word, inserts the snippet |
+| Ctrl+Space | Insert Snippet (searchable list) |
 | Ctrl+T | Switch light/dark theme |
 | Ctrl++ / Ctrl+- | Bigger / smaller text |
 
@@ -114,6 +155,7 @@ Everything you can customize lives in `~/.config/pyeditor/`:
 | `themes/` | `.json` color themes | `HOW-TO-CHANGE-THEMES.txt`, `theme-template.json` |
 | `extensions/` | `.py` extensions | `EXTENSIONS.md` |
 | `templates/` | `.py` boilerplate for File > New from Template | `templates/_README.txt` |
+| `snippets/` | your own snippets, one `.json` per language (VS Code format) | Edit > My Snippets… |
 
 Settings (theme, font, size, author name) are saved in `~/.config/pyeditor.json`.
 
@@ -121,6 +163,8 @@ Settings (theme, font, size, author name) are saved in `~/.config/pyeditor.json`
 ```
 pyeditor.py                 the app
 claude_panel.py             the Claude chat panel (sign-in, chat, code insert)
+filechooser.py              file chooser windows (Ubuntu's, with New Folder)
+snippets.py                 Tab snippets: the built-in library and the engine
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained
