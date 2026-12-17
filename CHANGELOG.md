@@ -6,6 +6,15 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 ## [Unreleased]
 
 ### Added
+- Find and Replace (Ctrl+F / Ctrl+H): match case, whole word and regular expressions,
+  every match highlighted with a count, and Replace All as one undo step.
+- Find in Files (Ctrl+Shift+F): searches the project folder in the background. Results are in
+  the new SEARCH tab.
+- Code folding: ▾/▸ arrows in the gutter, Ctrl+Shift+[ / ], Fold All and Unfold All.
+- Multiple cursors: Alt+Click, Ctrl+Shift+Up/Down, Ctrl+D and Ctrl+Shift+L.
+- Split editor (Ctrl+\\): a second editor beside the first, showing any open file.
+- File > Open Recent (files and folders), File > Auto Save, and crash recovery that offers
+  unsaved work back after a crash.
 - Markdown Preview (F5 or Ctrl+Shift+V in a .md file, or View > Markdown Preview):
   - Shows the formatted page beside the editor. It updates as you type and scrolls along
     with the editor.
@@ -14,6 +23,14 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   - Open in Browser shows it in your web browser, reloading on every save.
   - Raw HTML is never run, and only web, email, heading and file links work.
 - The TERMINAL tab also pastes with Ctrl+Shift+V, like other terminals.
+
+### Security
+- Regular-expression searches and Find in Files run in a time-limited helper process, so a
+  runaway pattern can't freeze PyEditor.
+- Crash-recovery copies are private to your account, hide passwords and keys, and skip
+  secret files.
+- Search results show control characters and text-direction marks visibly
+  ("Trojan Source" protection).
 
 ### Documentation
 - README: PyEditor is not made, endorsed or supported by Anthropic.

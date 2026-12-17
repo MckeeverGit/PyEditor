@@ -58,6 +58,10 @@ from gitpanel import GitPanel  # noqa: E402  (the GIT tab)
 from terminalpanel import TerminalPanel  # noqa: E402  (the TERMINAL tab)
 import accessibility as a11y  # noqa: E402  (read-aloud and keyboard access)
 import mdpreview  # noqa: E402  (Markdown preview)
+import findreplace  # noqa: E402  (Find / Replace, Find in Files)
+import folding as folding_mod  # noqa: E402  (code folding)
+import multicursor  # noqa: E402  (multiple cursors)
+import recovery  # noqa: E402  (crash recovery)
 from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
 from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
@@ -1037,21 +1041,38 @@ class CodeText(tk.Text):
 
 
 class LineNumbers(tk.Canvas):
-    def __init__(self, master, doc):
+    """Line numbers, ✖/▲ problem marks and ▾/▸ fold arrows beside a text view."""
+
+    def __init__(self, master, doc, text=None):
         super().__init__(master, width=48, highlightthickness=0, bd=0)
         self.doc = doc
+        self.view = text          # a second (split) view of the document, or None
         self.fg = self.cur = self.err = self.warn = "#999"
+        self.dim = "#999"
+        self.bind("<Button-1>", self.on_click)
+
+    @property
+    def t(self):
+        return self.view or self.doc.text
 
     def redraw(self):
         self.delete("all")
-        t, font = self.doc.text, self.doc.app.font
+        t, font = self.t, self.doc.app.font
+        folding = self.doc.app.folding
         last = int(t.index("end-1c").split(".")[0])
-        width = font.measure("0" * max(3, len(str(last)))) + px(34)   # room for ✖ / ▲
+        width = font.measure("0" * max(3, len(str(last)))) + px(48)   # ✖/▲ and ▾/▸
         if int(self["width"]) != width:
             self.configure(width=width)
+        self.arrow_x = width - px(12)
         cur = int(t.index("insert").split(".")[0])
         errors, warnings_ = self.doc.error_lines, self.doc.warning_lines
         i = t.index("@0,0")
+        first = int(i.split(".")[0])
+        if last <= 3000:
+            lines, offset = t.get("1.0", "end-1c").split("\n"), 1
+        else:
+            lines, offset = t.get(f"{first}.0", f"{first}.0 + 400 lines").split("\n"), first
+        small = (font.cget("family"), max(7, int(font.cget("size")) - 3))
         while True:
             d = t.dlineinfo(i)
             if d is None:
@@ -1064,12 +1085,135 @@ class LineNumbers(tk.Canvas):
                 self.create_rectangle(0, d[1], px(4), d[1] + d[3], fill=mark, width=0)
                 # a shape too, so errors and warnings don't rely on color alone
                 self.create_text(px(13), d[1] + d[3] // 2, anchor="center",
-                                 text="✖" if n in errors else "▲", fill=mark,
-                                 font=(font.cget("family"), max(7, int(font.cget("size")) - 3)))
-            self.create_text(width - px(10), d[1], anchor="ne", text=str(n), fill=color, font=font)
-            i = t.index(f"{i}+1line")
-            if t.compare(i, ">=", "end"):
+                                 text="✖" if n in errors else "▲", fill=mark, font=small)
+            self.create_text(width - px(22), d[1], anchor="ne", text=str(n), fill=color,
+                             font=font)
+            if folding.folded_at(t, n):
+                self.create_text(self.arrow_x, d[1] + d[3] // 2, anchor="center", text="▸",
+                                 fill=self.cur, font=small)
+            elif 0 <= n - offset < len(lines) and folding_mod.is_foldable(lines, n - offset):
+                self.create_text(self.arrow_x, d[1] + d[3] // 2, anchor="center", text="▾",
+                                 fill=self.dim, font=small)
+            nxt = t.index(f"{i} +1 display lines linestart")
+            if nxt == i or t.compare(nxt, ">=", "end"):
                 break
+            i = nxt
+
+    def on_click(self, e):
+        """Click a ▾/▸ arrow to fold or unfold that block."""
+        if e.x < getattr(self, "arrow_x", 0) - px(10):
+            return
+        t = self.t
+        n = int(t.index(f"@0,{e.y}").split(".")[0])
+        self.doc.app.folding.toggle(t, n)
+
+
+class PeerText(tk.Text):
+    """A second view of a document's text: same text, colors and undo, its own cursor and
+    scroll position. Sends <<Change>> after edits, like CodeText."""
+
+    def __init__(self, master, source, **kw):
+        tk.BaseWidget._setup(self, master, {})
+        self.tk.call(source._w, "peer", "create", self._w, *self._options(kw))
+        self.children = {}
+        master.children[self._name] = self
+        self._orig = self._w + "_orig"
+        self.tk.call("rename", self._w, self._orig)
+        self.tk.createcommand(self._w, self._proxy)
+
+    def _proxy(self, command, *args):
+        result = self.tk.call((self._orig, command) + args)
+        if command in ("insert", "delete", "replace"):
+            self.event_generate("<<Change>>", when="tail")
+        return result
+
+    def destroy(self):
+        try:
+            self.tk.deletecommand(self._w)
+        except tk.TclError:
+            pass
+        super().destroy()
+
+
+class SplitView(tk.Frame):
+    """View > Split Editor: a second editor beside the first, showing any open file (or a
+    second place in the same one)."""
+
+    def __init__(self, app, parent):
+        super().__init__(parent, bd=0, highlightthickness=0)
+        self.app = app
+        self.doc = None
+        self.peer = None
+        self.gutter = None
+        self.bar = tk.Frame(self)
+        self.bar.pack(side="top", fill="x")
+        self.pick = tk.Menubutton(self.bar, font=app.ui_font, relief="flat", bd=0, padx=px(10),
+                                  pady=px(5), cursor="hand2", direction="below")
+        self.pick_menu = tk.Menu(self.pick, tearoff=0, postcommand=self._fill_menu)
+        self.pick.configure(menu=self.pick_menu)
+        self.pick.pack(side="left")
+        self.close_btn = tk.Label(self.bar, text="×", font=app.ui_bold, padx=px(8),
+                                  cursor="hand2")
+        self.close_btn.pack(side="right")
+        self.close_btn.bind("<Button-1>", lambda e: app.toggle_split(False))
+        self.body = tk.Frame(self)
+        self.body.pack(fill="both", expand=True)
+
+    def _fill_menu(self):
+        m = self.pick_menu
+        m.delete(0, "end")
+        for d in self.app.docs:
+            m.add_command(label=("● " if d.modified else "   ") + d.name,
+                          command=lambda d=d: self.show(d))
+
+    def show(self, doc):
+        app = self.app
+        if self.peer is not None:
+            if self.doc is not None and self.gutter in getattr(self.doc, "extra_gutters", []):
+                self.doc.extra_gutters.remove(self.gutter)
+            for w in self.body.winfo_children():
+                w.destroy()
+        self.doc = doc
+        src = doc.text
+        self.gutter = LineNumbers(self.body, doc, text=None)
+        self.peer = PeerText(self.body, src, font=app.font, wrap="none", bd=0, padx=px(8),
+                             pady=px(6), highlightthickness=0, insertwidth=px(2),
+                             tabs=(app.font.measure(INDENT),), undo=True)
+        self.gutter.view = self.peer
+        self.peer.doc = doc
+        ys = ttk.Scrollbar(self.body, orient="vertical", command=self.peer.yview)
+        xs = ttk.Scrollbar(self.body, orient="horizontal", command=self.peer.xview)
+        self.peer.configure(yscrollcommand=lambda *a: (ys.set(*a), self.gutter.redraw()),
+                            xscrollcommand=xs.set)
+        self.gutter.pack(side="left", fill="y")
+        ys.pack(side="right", fill="y")
+        xs.pack(side="bottom", fill="x")
+        self.peer.pack(side="left", fill="both", expand=True)
+        doc.extra_gutters = getattr(doc, "extra_gutters", []) + [self.gutter]
+        self.peer.mark_set("insert", src.index("insert"))
+        self.peer.yview(src.index("@0,0"))
+        app.bind_text(doc, self.peer)
+        if getattr(app, "_theme_cache", None):
+            self.apply_theme(app._theme_cache)
+        self.pick.configure(text=f"{doc.name}  ▾")
+
+    def apply_theme(self, t):
+        bg = t["gutter_bg"]
+        for w in (self, self.bar, self.body, self.close_btn):
+            w.configure(bg=bg)
+        self.close_btn.configure(fg=t["fg"])
+        self.pick.configure(bg=bg, fg=t["fg"], activebackground=t["select"],
+                            activeforeground=t["fg"])
+        if self.peer is not None:
+            self.peer.configure(bg=t["bg"], fg=t["fg"], insertbackground=t["cursor"],
+                                selectbackground=t["select"], selectforeground=t["fg"],
+                                inactiveselectbackground=t["select"], font=self.app.font,
+                                tabs=(self.app.font.measure(INDENT),))
+            g = self.gutter
+            g.configure(bg=bg)
+            g.fg, g.cur, g.err, g.warn = t["gutter_fg"], t["fg"], t["error"], t["decorator"]
+            g.dim = blend(self.app.root, t["gutter_bg"], t["gutter_fg"], 0.6)
+            g.redraw()
 
 
 class Minimap(tk.Canvas):
@@ -1294,6 +1438,10 @@ class PyEditor:
         self.snippets = Snippets(self, os.path.join(CONFIG_DIR, "snippets"))
         self.preview = LivePreview()
         self.speaker = a11y.Speaker()
+        self.folding = folding_mod.Folding(self)
+        self.recovery = recovery.Recovery()
+        self._active_view = None          # the split view's text, while it has the focus
+        multicursor.MultiCursor.install(self.root)
         if "read_aloud" not in self.config:        # first run: on if a screen reader is on
             self.config["read_aloud"] = a11y.screen_reader_running() and self.speaker.available()
         self.read_aloud_var = tk.BooleanVar(value=bool(self.config.get("read_aloud")))
@@ -1324,6 +1472,8 @@ class PyEditor:
         self.update_title()
         self._poll_queue()
         self.root.after(1200, self.first_run_checks)
+        self.root.after(600, self.offer_recovery)
+        self._recovery_job = self.root.after(4000, self.recovery_tick)
 
     def _poll_queue(self):
         """Run work that background threads queued up (tkinter isn't thread-safe)."""
@@ -1338,7 +1488,21 @@ class PyEditor:
     # ---------------------------------------------------- current document
     @property
     def text(self):
+        v = self._active_view
+        if v is not None and getattr(v, "doc", None) is self.doc and v.winfo_exists():
+            return v
         return self.doc.text
+
+    def focus_view(self, doc, widget):
+        """Typing goes to `widget` (the main editor of a tab, or the split view)."""
+        main = widget is doc.text
+        self._active_view = None if main else widget
+        if doc is not self.doc and doc in self.docs:
+            self.doc = doc
+            self.style_tabs()
+            self.update_title()
+        if self.findbar.is_open():
+            self.findbar.schedule()
 
     @property
     def path(self):
@@ -1369,11 +1533,16 @@ class PyEditor:
         m_file.add_command(label="New Website…", command=self.new_website)
         m_file.add_command(label="Open File…", accelerator="Ctrl+O", command=self.open_dialog)
         m_file.add_command(label="Open Folder…", command=self.open_folder_dialog)
+        self.m_recent = tk.Menu(m_file, tearoff=0, postcommand=self.fill_recent_menu)
+        m_file.add_cascade(label="Open Recent", menu=self.m_recent)
         m_file.add_separator()
         m_file.add_command(label="Save", accelerator="Ctrl+S", command=self.save)
         m_file.add_command(label="Save As…", accelerator="Ctrl+Shift+S", command=self.save_as)
         m_file.add_command(label="Close Tab", accelerator="Ctrl+W",
                            command=lambda: self.close_doc(self.doc))
+        self.auto_save_var = tk.BooleanVar(value=self.config.get("auto_save", False))
+        m_file.add_checkbutton(label="Auto Save", variable=self.auto_save_var,
+                               command=self.set_auto_save)
         m_file.add_separator()
         m_file.add_command(label="Set Author Name…", command=self.set_author)
         m_file.add_separator()
@@ -1389,6 +1558,41 @@ class PyEditor:
         m_edit.add_command(label="Toggle Comment", accelerator="Ctrl+/", command=self.toggle_comment)
         m_edit.add_command(label="Select All", accelerator="Ctrl+A", command=self.select_all)
         m_edit.add_command(label="Go to Line…", accelerator="Ctrl+G", command=self.go_to_line_dialog)
+        m_edit.add_separator()
+        m_edit.add_command(label="Find…", accelerator="Ctrl+F", command=lambda: self.findbar.show())
+        m_edit.add_command(label="Replace…", accelerator="Ctrl+H",
+                           command=lambda: self.findbar.show(replace=True))
+        m_edit.add_command(label="Find Next", accelerator="F3",
+                           command=lambda: self.findbar.step(1))
+        m_edit.add_command(label="Find Previous", accelerator="Shift+F3",
+                           command=lambda: self.findbar.step(-1))
+        m_edit.add_command(label="Find in Files…", accelerator="Ctrl+Shift+F",
+                           command=self.find_in_files)
+        m_edit.add_separator()
+        m_fold = tk.Menu(m_edit, tearoff=0)
+        self.m_fold = m_fold
+        m_fold.add_command(label="Fold Block", accelerator="Ctrl+Shift+[",
+                           command=lambda: self.folding.fold_here(self.text))
+        m_fold.add_command(label="Unfold Block", accelerator="Ctrl+Shift+]",
+                           command=lambda: self.folding.unfold_here(self.text))
+        m_fold.add_command(label="Fold All", command=lambda: self.folding.fold_all(self.text))
+        m_fold.add_command(label="Unfold All", command=lambda: self.folding.unfold_all(self.text))
+        m_edit.add_cascade(label="Folding", menu=m_fold)
+        m_cur = tk.Menu(m_edit, tearoff=0)
+        self.m_cur = m_cur
+        m_cur.add_command(label="Add Cursor Above", accelerator="Ctrl+Shift+Up",
+                          command=lambda: self.mc().add_vertical(-1))
+        m_cur.add_command(label="Add Cursor Below", accelerator="Ctrl+Shift+Down",
+                          command=lambda: self.mc().add_vertical(1))
+        m_cur.add_command(label="Add Next Occurrence", accelerator="Ctrl+D",
+                          command=lambda: self.mc().add_next_match())
+        m_cur.add_command(label="Select All Occurrences", accelerator="Ctrl+Shift+L",
+                          command=lambda: self.mc().add_all_matches())
+        m_cur.add_command(label="Back to One Cursor", accelerator="Escape",
+                          command=lambda: self.mc().clear())
+        m_cur.add_separator()
+        m_cur.add_command(label="(Alt+Click adds a cursor where you click)", state="disabled")
+        m_edit.add_cascade(label="Multiple Cursors", menu=m_cur)
         m_edit.add_separator()
         m_edit.add_command(label="Format Document", accelerator="Ctrl+Shift+I",
                            command=self.format_document)
@@ -1432,6 +1636,7 @@ class PyEditor:
         m_view.add_command(label="Show Debugger", command=lambda: self.show_panel("debugger"))
         m_view.add_command(label="Show Output", command=lambda: self.show_panel("output"))
         m_view.add_separator()
+        m_view.add_command(label="Split Editor", accelerator="Ctrl+\\", command=self.toggle_split)
         m_view.add_command(label="Markdown Preview", accelerator="Ctrl+Shift+V",
                            command=self.toggle_md_preview)
         m_view.add_command(label="Open Markdown Preview in Browser",
@@ -1498,7 +1703,8 @@ class PyEditor:
         self.m_run = m_run
         menubar.add_cascade(underline=len(MENU_PAD) + 0, label=MENU_PAD + "Run" + MENU_PAD, menu=m_run)
         self.root.config(menu=menubar)
-        self.menus = [menubar, m_file, self.m_tmpl, m_edit, m_view, self.m_acc, m_lang, m_theme, m_font,
+        self.menus = [menubar, m_file, self.m_tmpl, self.m_recent, m_edit, self.m_fold,
+                      self.m_cur, m_view, self.m_acc, m_lang, m_theme, m_font,
                       m_ext, m_run]
 
         self.chrome = []        # frames/labels painted in the gutter color
@@ -1557,6 +1763,8 @@ class PyEditor:
         self.doc_split.pack(fill="both", expand=True)
         self.doc_area = tk.Frame(self.doc_split)
         self.doc_split.add(self.doc_area, stretch="always", minsize=px(200))
+        self.findbar = findreplace.FindBar(self, editor_col)
+        self.split = SplitView(self, self.doc_split)
         self.md_preview = mdpreview.MarkdownPreview(self, self.doc_split)
         self.center.add(editor_col, stretch="always", minsize=px(150))
         self.chrome += [self.tabbar, self.tab_run, self.tab_stop, editor_col]
@@ -1631,7 +1839,7 @@ class PyEditor:
         self.chrome += [self.bottom, bar]
         self.panel_tabs = {}
         for key, title in (("output", "OUTPUT"), ("debugger", "DEBUGGER"), ("git", "GIT"),
-                           ("terminal", "TERMINAL")):
+                           ("terminal", "TERMINAL"), ("search", "SEARCH")):
             holder = tk.Frame(bar)
             holder.pack(side="left", padx=(px(6), 0))
             lbl = tk.Label(holder, text=title, font=self.ui_small, padx=px(8), pady=px(4),
@@ -1649,6 +1857,7 @@ class PyEditor:
 
         self.git = GitPanel(self, self.panel_body)
         self.terminal = TerminalPanel(self, self.panel_body)
+        self.search = findreplace.SearchPanel(self, self.panel_body)
 
         # Output
         self.out_frame = tk.Frame(self.panel_body)
@@ -1741,7 +1950,7 @@ class PyEditor:
             self.show_vars["show_panel"].set(True)
             self.toggle_view("show_panel", False)
         frames = {"output": self.out_frame, "debugger": self.dbg_frame, "git": self.git.frame,
-                  "terminal": self.terminal.frame}
+                  "terminal": self.terminal.frame, "search": self.search.frame}
         for frame in frames.values():
             frame.pack_forget()
         frames[key].pack(fill="both", expand=True)
@@ -1769,9 +1978,14 @@ class PyEditor:
         return doc
 
     def switch_to(self, doc):
-        if self.doc is not None and self.doc is not doc and self.doc in self.docs:
-            self.doc.frame.pack_forget()
+        for child in self.doc_area.pack_slaves():
+            if child is not doc.frame:
+                child.pack_forget()
         self.doc = doc
+        self._active_view = None
+        if self.findbar.is_open():
+            self.findbar.clear_marks()
+            self.findbar.schedule()
         doc.frame.pack(fill="both", expand=True)
         self.style_tabs()
         self.update_title()
@@ -1790,6 +2004,13 @@ class PyEditor:
     def close_doc(self, doc):
         if not self.maybe_save_changes(doc):
             return
+        self.recovery.forget(doc)
+        if self.split.doc is doc:
+            others = [d for d in self.docs if d is not doc]
+            if others:
+                self.split.show(others[0])
+            else:
+                self.toggle_split(False)
         idx = self.docs.index(doc)
         self.docs.remove(doc)
         doc.destroy()
@@ -1840,6 +2061,10 @@ class PyEditor:
         self.terminal.apply_theme(t, self.font)
         self.doc_split.configure(bg=t["gutter_bg"])
         self.md_preview.apply_theme(t, self.font)
+        self._theme_cache = t
+        self.findbar.apply_theme(t)
+        self.search.apply_theme(t)
+        self.split.apply_theme(t)
         if getattr(self, "course", None):
             self.course.apply_theme(t)
         self.refresh_keyboard_access()
@@ -1898,6 +2123,11 @@ class PyEditor:
         text.tag_configure("warning_line",
                            background=blend(self.root, t["bg"], t["decorator"], 0.14))
         text.tag_configure("flash", background=t["select"])
+        text.tag_configure("find_match", background=blend(self.root, t["bg"], t["builtin"], 0.25))
+        text.tag_configure("find_current", background=t["select"], underline=True)
+        text.tag_configure("folded_head", background=blend(self.root, t["bg"], t["comment"], 0.18))
+        text.tag_configure("mcursor", background=t["cursor"], foreground=t["bg"])
+        text.tag_configure("mcsel", background=t["select"])
         text.tag_lower("warning_line")
         text.tag_lower("error_line")
         text.tag_lower("current_line")
@@ -1905,6 +2135,7 @@ class PyEditor:
         self.configure_rule_tags(t, text)
         doc.gutter.configure(bg=t["gutter_bg"])
         doc.gutter.fg, doc.gutter.cur = t["gutter_fg"], t["fg"]
+        doc.gutter.dim = blend(self.root, t["gutter_bg"], t["gutter_fg"], 0.6)
         doc.gutter.err, doc.gutter.warn = t["error"], t["decorator"]
         doc.minimap.configure(bg=t["bg"])
         doc.frame.configure(bg=t["bg"])
@@ -2244,6 +2475,22 @@ class PyEditor:
             ("<F6>", lambda: self.cycle_area(1)), ("<Shift-F6>", lambda: self.cycle_area(-1)),
             ("<F1>", self.keyboard_help),
             ("<Control-V>", self.toggle_md_preview),
+            ("<Control-f>", lambda: self.findbar.show()),
+            ("<Control-h>", lambda: self.findbar.show(replace=True)),
+            ("<F3>", lambda: self.findbar.step(1) if self.findbar.is_open()
+             else self.findbar.show()),
+            ("<Shift-F3>", lambda: self.findbar.step(-1) if self.findbar.is_open()
+             else self.findbar.show()),
+            ("<Control-F>", self.find_in_files),
+            ("<Control-braceleft>", lambda: self.folding.fold_here(self.text)),
+            ("<Control-braceright>", lambda: self.folding.unfold_here(self.text)),
+            ("<Control-d>", lambda: self.mc().add_next_match()),
+            ("<Control-L>", lambda: self.mc().add_all_matches()),
+            ("<Control-Shift-Up>", lambda: self.mc().add_vertical(-1)),
+            ("<Control-Shift-Down>", lambda: self.mc().add_vertical(1)),
+            ("<Alt-Shift-Up>", lambda: self.mc().add_vertical(-1)),
+            ("<Alt-Shift-Down>", lambda: self.mc().add_vertical(1)),
+            ("<Control-backslash>", self.toggle_split),
             ("<Control-U>", lambda: self.show_panel_focus("output")),
             ("<Control-M>", lambda: self.show_panel_focus("debugger")),
             ("<Control-G>", lambda: self.show_panel_focus("git")),
@@ -2259,8 +2506,10 @@ class PyEditor:
                 self.root.bind(seq.replace("Control-", "Command-"),
                                lambda e, f=func: (f(), "break")[1])
 
-    def bind_text(self, doc):
-        t = doc.text
+    def bind_text(self, doc, t=None):
+        t = t or doc.text
+        multicursor.attach(self, t, INDENT)
+        t.bind("<FocusIn>", lambda e: self.focus_view(doc, t), add="+")
         # App shortcuts go on the text too, so they win over Tk's built-in text keys
         # (e.g. Ctrl+T would otherwise swap two letters, Ctrl+O would add a line).
         for seq, func in self.shortcuts:
@@ -2281,11 +2530,12 @@ class PyEditor:
         t.bind("<Escape>", lambda e: self.snippets.finish(t))
         t.bind("<ISO_Left_Tab>", self.on_shift_tab)
         t.bind("<Shift-Tab>", self.on_shift_tab)
-        t.bind("<<Change>>", lambda e: doc.schedule_highlight())
+        t.bind("<<Change>>", lambda e: self.on_doc_change(doc))
         t.bind("<<Modified>>", lambda e: (self.update_tab(doc), self.update_title()))
         t.bind("<KeyRelease>", lambda e: self.after_cursor_move())
         t.bind("<ButtonRelease-1>", lambda e: self.after_cursor_move())
-        t.bind("<Configure>", lambda e: doc.gutter.redraw())
+        if t is doc.text:
+            t.bind("<Configure>", lambda e: doc.gutter.redraw())
 
     def add_ext_binding(self, seq, callback):
         self._ext_keymap.append((seq, callback))
@@ -2754,11 +3004,25 @@ class PyEditor:
         if self.doc:
             self.doc.schedule_highlight()
 
+    def on_doc_change(self, doc):
+        doc.edit_count = getattr(doc, "edit_count", 0) + 1
+        doc.schedule_highlight()
+        if doc is self.doc and self.findbar.is_open():
+            self.findbar.schedule()
+        if self.config.get("auto_save") and doc.path:
+            job = getattr(doc, "_autosave_job", None)
+            if job:
+                self.root.after_cancel(job)
+            doc._autosave_job = self.root.after(1500, self.auto_save, doc)
+
     def highlight(self, doc=None):
         doc = doc or self.doc
         doc._hl_job = None
         if doc not in self.docs:
             return
+        self.folding.check(doc.text)
+        for g in getattr(doc, "extra_gutters", []):
+            g.redraw()
         if self.md_preview_shown():
             self.md_preview.schedule(doc)
         t = doc.text
@@ -2931,6 +3195,7 @@ class PyEditor:
         if not self.doc:
             return
         t = self.text
+        self.folding.reveal(t, "insert")
         t.tag_remove("current_line", "1.0", "end")
         t.tag_add("current_line", "insert linestart", "insert lineend+1c")
         self.match_bracket()
@@ -2997,6 +3262,7 @@ class PyEditor:
         if d:
             self.project_dir = d
             self.config["project_dir"] = d
+            self.add_recent("recent_folders", d)
             self.save_config()
             self.refresh_explorer()
             if not self.config.get("show_sidebar", True):
@@ -3286,16 +3552,17 @@ class PyEditor:
         doc.text.edit_modified(False)
         self.config["last_dir"] = os.path.dirname(path)
         self.switch_to(doc)
+        self.add_recent("recent_files", path)
         self.fire("open", path)
         return doc
 
-    def save(self, doc=None):
+    def save(self, doc=None, auto=False):
         doc = doc or self.doc
-        if doc is not self.doc:
+        if doc is not self.doc and not auto:
             self.switch_to(doc)
         if not doc.path:
-            return self.save_as(doc)
-        if self.config.get("format_on_save", False) and doc is self.doc:
+            return False if auto else self.save_as(doc)
+        if self.config.get("format_on_save", False) and doc is self.doc and not auto:
             self.format_document(quiet=True)
         self.fire("before_save", doc.path)
         try:
@@ -3305,6 +3572,7 @@ class PyEditor:
             messagebox.showerror(APP_NAME, f"Could not save file:\n{ex}")
             return False
         doc.text.edit_modified(False)
+        self.recovery.forget(doc)
         self.update_tab(doc)
         self.update_title()
         self.fire("save", doc.path)
@@ -3456,6 +3724,149 @@ class PyEditor:
         self.output.see("end")
         if not self._input_open:
             self.output.configure(state="disabled")
+
+    # ------------------------------------------------------- find, fold, cursors, split
+    def mc(self):
+        return multicursor.attach(self, self.text, INDENT)
+
+    def find_in_files(self):
+        t = self.text if self.doc else None
+        sel = ""
+        if t is not None and t.tag_ranges("sel"):
+            sel = t.get("sel.first", "sel.last")
+            sel = sel if "\n" not in sel and len(sel) < 200 else ""
+        self.show_panel("search")
+        self.search.focus(sel or None)
+
+    def toggle_split(self, show=None):
+        """View > Split Editor (Ctrl+\\): a second editor beside the first."""
+        shown = str(self.split) in [str(w) for w in self.doc_split.panes()]
+        if show is None:
+            show = not shown
+        if show and not shown and self.doc:
+            width = max(px(260), self.doc_area.winfo_width() // 2)
+            self.doc_split.add(self.split, after=self.doc_area, stretch="always",
+                               minsize=px(200), width=width)
+            self.split.show(self.doc)
+            self.split.peer.focus_set()
+            self.flash_status("Split editor: pick a file at the top of the right side. "
+                              "Ctrl+\\ closes it.", 5)
+        elif not show and shown:
+            if self.split.doc is not None and self.split.gutter in getattr(
+                    self.split.doc, "extra_gutters", []):
+                self.split.doc.extra_gutters.remove(self.split.gutter)
+            self.doc_split.forget(self.split)
+            for w in self.split.body.winfo_children():
+                w.destroy()
+            self.split.doc = self.split.peer = None
+            self._active_view = None
+            if self.doc:
+                main = next((d for d in self.docs if d.frame in self.doc_area.pack_slaves()),
+                            self.doc)
+                self.switch_to(main)
+
+    # ---------------------------------------------------------- recent, autosave
+    def add_recent(self, key, path):
+        items = [p for p in self.config.get(key, []) if p != path]
+        self.config[key] = ([path] + items)[:12]
+
+    def fill_recent_menu(self):
+        m = self.m_recent
+        m.delete(0, "end")
+        files = self.config.get("recent_files", [])[:10]
+        folders = self.config.get("recent_folders", [])[:6]
+        home = os.path.expanduser("~")
+        for p in files:
+            short = p.replace(home, "~", 1) if p.startswith(home) else p
+            m.add_command(label=f"{os.path.basename(p)}    {os.path.dirname(short)}",
+                          command=lambda p=p: self.open_recent(p, folder=False))
+        if folders:
+            if files:
+                m.add_separator()
+            for p in folders:
+                short = p.replace(home, "~", 1) if p.startswith(home) else p
+                m.add_command(label=f"📁 {short}",
+                              command=lambda p=p: self.open_recent(p, folder=True))
+        if not files and not folders:
+            m.add_command(label="(nothing yet)", state="disabled")
+        else:
+            m.add_separator()
+            m.add_command(label="Clear Recent", command=self.clear_recent)
+
+    def open_recent(self, path, folder):
+        key = "recent_folders" if folder else "recent_files"
+        if not (os.path.isdir(path) if folder else os.path.isfile(path)):
+            self.config[key] = [p for p in self.config.get(key, []) if p != path]
+            self.save_config()
+            self.flash_status(f"{path} isn't there any more, so it was taken off the list.", 5)
+            return
+        if folder:
+            self.project_dir = path
+            self.config["project_dir"] = path
+            self.add_recent("recent_folders", path)
+            self.save_config()
+            self.refresh_explorer()
+            if not self.config.get("show_sidebar", True):
+                self.toggle_view("show_sidebar")
+        else:
+            self.open_file(path)
+
+    def clear_recent(self):
+        self.config["recent_files"] = []
+        self.config["recent_folders"] = []
+        self.save_config()
+
+    def set_auto_save(self):
+        self.config["auto_save"] = self.auto_save_var.get()
+        self.save_config()
+        self.flash_status("Auto Save is on: saved files save themselves a moment after you "
+                          "stop typing." if self.config["auto_save"] else "Auto Save is off.", 5)
+
+    def auto_save(self, doc):
+        doc._autosave_job = None
+        if doc in self.docs and doc.path and doc.modified and self.config.get("auto_save"):
+            self.save(doc, auto=True)
+
+    def recovery_tick(self):
+        self.recovery.snapshot(self.docs)
+        self._recovery_job = self.root.after(4000, self.recovery_tick)
+
+    def offer_recovery(self):
+        """If PyEditor didn't close normally last time, offer the unsaved work back."""
+        found = self.recovery.leftovers()
+        if not found:
+            return
+        names = [os.path.basename(d.get("path") or "") or "Untitled" for _f, d in found]
+        listing = "\n".join(f"  • {n}" for n in names[:12])
+        if len(names) > 12:
+            listing += f"\n  … and {len(names) - 12} more"
+        ok = messagebox.askyesno(
+            APP_NAME, f"PyEditor didn't close properly last time. It kept unsaved work from "
+            f"{len(found)} tab{'s' if len(found) != 1 else ''}:\n\n{listing}\n\n"
+            "Restore it? (No throws these copies away.)", parent=self.root)
+        if ok:
+            for _full, data in found:
+                path = data.get("path")
+                doc = None
+                if path and os.path.isfile(path):
+                    doc = self.open_file(path)
+                if doc is None:
+                    doc = self.doc if self.doc and self.doc.is_blank() else self.new_doc()
+                    if path:
+                        doc.path = os.path.abspath(path)
+                    elif data.get("lang") in LANG_NAMES:
+                        doc.lang_override = data["lang"]
+                doc.text.delete("1.0", "end")
+                doc.text.insert("1.0", data["text"])
+                try:
+                    doc.text.mark_set("insert", data.get("cursor") or "1.0")
+                except tk.TclError:
+                    pass
+                doc.text.edit_modified(True)
+                self.update_tab(doc)
+                self.switch_to(doc)
+            self.flash_status("Restored your unsaved work. Save it to keep it.", 8)
+        self.recovery.discard([f for f, _d in found])
 
     # ------------------------------------------------------- markdown preview
     def md_preview_shown(self):
@@ -3693,7 +4104,10 @@ class PyEditor:
                 "Ctrl+`: Terminal\n"
                 "Ctrl+L: Claude panel   Ctrl+B: sidebar   Ctrl+J: bottom panel\n"
                 "Ctrl+Plus / Ctrl+Minus: bigger / smaller text   Ctrl+T: light/dark\n"
-                "Ctrl+Shift+V (in a .md file): Markdown Preview; F6 moves into it\n\n"
+                "Ctrl+Shift+V (in a .md file): Markdown Preview; F6 moves into it\n"
+                "Ctrl+F / Ctrl+H: find / replace (F3 next)   Ctrl+Shift+F: find in files\n"
+                "Ctrl+Shift+[ / ]: fold / unfold   Ctrl+\\: split editor\n"
+                "Ctrl+Shift+Up/Down or Ctrl+D: more cursors (Escape: back to one)\n\n"
                 "Read aloud (View > Accessibility):\n"
                 "Ctrl+Alt+A: read aloud on/off (then moving between lines reads each line)\n"
                 "Ctrl+Alt+R: read this line   Ctrl+Alt+E: read problems\n"
@@ -4493,6 +4907,10 @@ class PyEditor:
             if job:
                 self.root.after_cancel(job)
         self.speaker.stop()         # don't keep talking after PyEditor closes
+        for job in (getattr(self, "_recovery_job", None),):
+            if job:
+                self.root.after_cancel(job)
+        self.recovery.forget_all_mine()   # closed normally: no crash copies needed
         job = getattr(self, "_kbd_job", None)
         if job:
             self.root.after_cancel(job)

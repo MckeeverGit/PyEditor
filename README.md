@@ -180,6 +180,49 @@ they keep indentation lined up, but any font works. **Font > Choose Menu & Panel
 does the same for the menus, tabs, sidebar and panels. The quick-pick list under the Font
 menu has your fixed-width fonts.
 
+## Editing tools
+**Find and Replace** (Ctrl+F / Ctrl+H, or Edit > Find…)
+- A bar above the editor highlights every match and counts them ("3 of 12").
+- Enter or F3 goes to the next match, Shift+Enter or Shift+F3 to the previous one.
+- **Aa** matches case, **W** matches whole words, and **.\*** uses a regular expression
+  (Python syntax). In the replacement, `\1` puts back a group.
+- **Replace All** is undone with a single Ctrl+Z.
+
+**Find in Files** (Ctrl+Shift+F)
+- Searches every text file in the project folder and lists the matches in the **SEARCH**
+  tab. Double-click a match, or press Enter, to open it.
+- **files:** narrows the search, e.g. `*.py` or `*.html, *.css`.
+- Hidden folders (`.git`, `.venv`…), `node_modules`, `__pycache__`, binary files and files
+  over 2 MB are skipped.
+
+**Code folding**
+- Click **▾** beside a line number to fold the block under it into one line, and **▸** to
+  open it again.
+- Ctrl+Shift+[ and Ctrl+Shift+] fold and unfold the block you're in. Edit > Folding has
+  Fold All and Unfold All.
+- Folded lines are only hidden: saving, searching and copying still include them.
+
+**Multiple cursors**
+- **Alt+Click** adds a cursor, and **Ctrl+Shift+Up/Down** adds one on the line above or
+  below.
+- **Ctrl+D** selects the word at the cursor; press it again to add the next copy.
+  **Ctrl+Shift+L** selects every copy.
+- Typing, Backspace, Delete, Enter, Tab, paste and the arrow keys work at every cursor.
+  Escape goes back to one cursor.
+
+**Split editor** (Ctrl+\\, or View > Split Editor)
+- Opens a second editor beside the first.
+- Pick any open file from the top of the new side, or keep the same file to see two places
+  in it at once. Both sides edit the same text.
+
+**Open Recent, Auto Save and crash recovery**
+- File > **Open Recent** lists your last files and folders.
+- File > **Auto Save** saves files a moment after you stop typing (untitled files wait for
+  you to name them).
+- Even with Auto Save off, PyEditor keeps a private backup copy of unsaved work every few
+  seconds. If the computer or PyEditor crashes, it offers the work back the next time it
+  starts.
+
 ## Markdown Preview
 In a Markdown (`.md`) file, press **F5** or **Ctrl+Shift+V** (or View > Markdown Preview) to
 see the formatted page beside your text. It updates as you type and scrolls along with the
@@ -378,6 +421,12 @@ Edit > **Tab Expands Snippets**.
 | Ctrl+Alt+A | Read Aloud on/off (see Accessibility) |
 | F1 | Keyboard help |
 | Ctrl+Shift+V | Markdown Preview (in a `.md` file) |
+| Ctrl+F / Ctrl+H | Find / Replace (F3 / Shift+F3: next / previous) |
+| Ctrl+Shift+F | Find in Files |
+| Ctrl+Shift+[ / Ctrl+Shift+] | Fold / unfold the block you're in |
+| Alt+Click, Ctrl+Shift+Up/Down | Add a cursor |
+| Ctrl+D / Ctrl+Shift+L | Add the next copy / every copy of the selection as a cursor |
+| Ctrl+\\ | Split editor |
 
 ## Your files
 Everything you can customize lives in `~/.config/pyeditor/`:
@@ -404,6 +453,10 @@ coursepanel.py              the COURSE section of the sidebar
 terminalpanel.py            the TERMINAL tab
 accessibility.py            Read Aloud and keyboard access
 mdpreview.py                the Markdown Preview
+findreplace.py              Find / Replace and Find in Files
+folding.py                  code folding
+multicursor.py              multiple cursors
+recovery.py                 crash recovery (backup copies of unsaved work)
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained
@@ -459,6 +512,15 @@ things until Tk adds that. If something doesn't work for you, please
 - **Live preview** only answers your own computer, and only serves the website's visible
   files: never hidden files (`.git`, `.env`), key or credential files, or anything a link
   points to outside the folder. It won't serve your whole home folder.
+- **Crash-recovery copies** of unsaved work are kept in
+  `~/.local/share/pyeditor/recovery/`, readable only by your user account. They're deleted
+  when you save or close the tab, or close PyEditor normally. Passwords and keys in them
+  are replaced with `[hidden by PyEditor]`, and files made for secrets (`.env`, key files)
+  are never copied.
+- **Search** runs regular expressions and Find in Files in a separate helper process with a
+  time limit, so a pattern that would take forever can't freeze PyEditor or lose your work.
+  Search results show invisible control characters and text-direction marks as `⟨U+202E⟩`,
+  so a line can't disguise what it really says.
 - **Extensions** are programs with the same access as you. PyEditor asks before running a
   new one, and again whenever one changes. Only allow extensions you trust.
 - **Downloaded libraries** (the Claude library and Ruff) are pinned to exact versions and

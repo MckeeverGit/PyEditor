@@ -68,6 +68,10 @@ parts:
       terminalpanel.py: opt/pyeditor/terminalpanel.py
       accessibility.py: opt/pyeditor/accessibility.py
       mdpreview.py: opt/pyeditor/mdpreview.py
+      findreplace.py: opt/pyeditor/findreplace.py
+      folding.py: opt/pyeditor/folding.py
+      multicursor.py: opt/pyeditor/multicursor.py
+      recovery.py: opt/pyeditor/recovery.py
       secretguard.py: opt/pyeditor/secretguard.py
       LICENSE: opt/pyeditor/LICENSE
       SECURITY.md: opt/pyeditor/SECURITY.md
