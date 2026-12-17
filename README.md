@@ -313,47 +313,6 @@ packaging/                  builds the .deb, Flatpak and Mac installers (into di
 install.sh / uninstall.sh   add/remove the app-menu entry for your user
 ```
 
-## Publishing to the Ubuntu App Center
-The App Center lists apps from the **Snap Store**. The packaging recipe is `snap/snapcraft.yaml`.
-
-1. **Install the build tools** (one time):
-   ```
-   sudo snap install snapcraft --classic
-   sudo snap install lxd && sudo lxd init --auto
-   sudo usermod -aG lxd $USER     # then log out and back in
-   ```
-2. **Build the snap** from this folder:
-   ```
-   snapcraft
-   ```
-   This creates `pyeditor_0.6.0_amd64.snap`. It bundles Anthropic's Python library and
-   sign-in tool, so the Claude panel works with no extra setup.
-3. **Test it locally:**
-   ```
-   sudo snap install ./pyeditor_0.6.0_amd64.snap --dangerous
-   sudo snap connect pyeditor:password-manager-service   # lets it save API keys in the keyring
-   pyeditor
-   ```
-   The snap keeps its own settings in `~/snap/pyeditor/current/.config/pyeditor/`.
-4. **Create a Snap Store account** at https://snapcraft.io (it uses an Ubuntu One login), then:
-   ```
-   snapcraft login
-   snapcraft register pyeditor   # the name must be free; if not, change `name:` in snapcraft.yaml
-   snapcraft upload --release=stable pyeditor_0.6.0_amd64.snap
-   ```
-5. **Ask for keyring access to be automatic.** Snaps don't get `password-manager-service`
-   by default. Request auto-connection on the Snapcraft forum (category "store-requests"),
-   explaining it stores the user's Claude API key encrypted. Until it's granted, App Center
-   users can still sign in with the Sign in button; only a pasted API key isn't remembered.
-6. On snapcraft.io, open your snap's **Listing** page to add screenshots, a website and a
-   license. A good listing helps people find it in the App Center.
-
-**Before each new release,** bump `version:` in `snap/snapcraft.yaml`.
-
-**Good to know about the snap version:** code you run with F5 uses the Python bundled inside
-the snap. Python packages installed with `pip` on your system won't be importable there. The
-version from `install.sh` uses your system Python and doesn't have this limit.
-
 ## License
 PyEditor is free software, released under the **GNU General Public License v3** (or, at
 your option, any later version). You may use it, study it, change it and share it, as long

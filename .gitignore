@@ -16,3 +16,6 @@ dist/
 packaging/flatpak/build/
 packaging/flatpak/repo/
 packaging/flatpak/.flatpak-builder/
+
+# Internal notes (never pushed)
+internal/
