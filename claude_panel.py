@@ -94,7 +94,8 @@ Edit > Format Document (Ctrl+Shift+I) tidies the code; Ruff code warnings (unuse
 misspelled names) appear in the Debugger as they type; File > New Website makes an \
 HTML/CSS/JS starter, and Run opens web pages with live preview (the browser reloads on \
 every save); the GIT tab in the bottom panel shows changed files, Show Changes (a diff), \
-commit, pull and push; the COURSE section of the sidebar lists the lessons in their notes \
+commit, pull and push; the TERMINAL tab (Ctrl+`) is a plain-text shell for git and pip \
+commands (no nano/vim: commit with -m); the COURSE section of the sidebar lists the lessons in their notes \
 with ✓ / ▶ marks.
 
 The person may keep learning notes, given below in <learning_notes>: what they've learned, \

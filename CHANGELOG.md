@@ -5,7 +5,23 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
 ### Added
+- **Installers for other computers** (`packaging/`): a `.deb` for Ubuntu/Debian, a
+  `.flatpak` for any Linux (it builds its own Python with Tk; git, the terminal and the file
+  chooser use the host's through flatpak-spawn), and a Mac app (`PyEditor.app` in a zip; it
+  uses Python from python.org and offers the download if it's missing). All three are built
+  from one shared file list. They go in `dist/`.
+- **TERMINAL tab** (Ctrl+` or Run > Terminal): a real shell in the bottom panel, opened in the
+  project folder, for git, pip and anything else. Ctrl+C stops a command, ↑/↓ recall
+  earlier ones, password prompts are hidden, and `git commit` without `-m` explains what to
+  do instead of hanging. New file `terminalpanel.py`.
+- **On a Mac:** ⌘ works for the keyboard shortcuts, files open from Finder, and ⌘Q asks
+  about unsaved changes.
+- The GIT tab and the Ubuntu file chooser work inside the Flatpak (through the host).
+- **README updated:** how to build and install on other computers (.deb, Flatpak, Mac),
+  the TERMINAL tab, the Ctrl+` shortcut, and the new files in the project layout.
 - **New logo and app icon** (designed by William McKeever): the splash screen shows the
   logo (with dark "Editor" lettering on light themes), and the window, taskbar, app menu
   and App Center use the new icon in every size from 16 to 512 pixels. The README opens

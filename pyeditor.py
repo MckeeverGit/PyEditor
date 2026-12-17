@@ -52,11 +52,13 @@ import claude_panel  # noqa: E402  (the Claude chat panel, next to this file)
 import formatter as code_formatter  # noqa: E402  (Format Document)
 from livepreview import LivePreview  # noqa: E402  (auto-reloading web pages)
 from gitpanel import GitPanel  # noqa: E402  (the GIT tab)
+from terminalpanel import TerminalPanel  # noqa: E402  (the TERMINAL tab)
 from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
 from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
 
 APP_NAME = "PyEditor"
+APP_VERSION = "0.7.0"
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".config", "pyeditor.json")
 CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "pyeditor")
 THEMES_DIR = os.path.join(CONFIG_DIR, "themes")
@@ -1407,6 +1409,10 @@ class PyEditor:
         m_run.add_command(label="Run Current File", accelerator="F5", command=self.run)
         m_run.add_command(label="Stop", accelerator="Shift+F5", command=self.stop)
         m_run.add_separator()
+        m_run.add_command(label="Terminal", accelerator="Ctrl+`", command=self.toggle_terminal)
+        m_run.add_command(label="New Terminal (Restart the Shell)",
+                          command=lambda: (self.show_panel("terminal"), self.terminal.restart()))
+        m_run.add_separator()
         m_run.add_command(label="Open Web Page in Browser", command=self.open_in_browser)
         if can_install_system_packages():
             m_run.add_separator()
@@ -1544,7 +1550,8 @@ class PyEditor:
         bar.pack(side="top", fill="x")
         self.chrome += [self.bottom, bar]
         self.panel_tabs = {}
-        for key, title in (("output", "OUTPUT"), ("debugger", "DEBUGGER"), ("git", "GIT")):
+        for key, title in (("output", "OUTPUT"), ("debugger", "DEBUGGER"), ("git", "GIT"),
+                           ("terminal", "TERMINAL")):
             holder = tk.Frame(bar)
             holder.pack(side="left", padx=(px(6), 0))
             lbl = tk.Label(holder, text=title, font=self.ui_small, padx=px(8), pady=px(4),
@@ -1555,12 +1562,13 @@ class PyEditor:
             lbl.bind("<Button-1>", lambda e, k=key: self.show_panel(k))
             self.panel_tabs[key] = (lbl, line)
             self.chrome.append(holder)
-        self.small_button(bar, "Clear", self.clear_output)
+        self.small_button(bar, "Clear", self.clear_panel)
         self.small_button(bar, "Ask Claude", lambda: self.claude.ask_about_problems())
         self.panel_body = tk.Frame(self.bottom)
         self.panel_body.pack(fill="both", expand=True)
 
         self.git = GitPanel(self, self.panel_body)
+        self.terminal = TerminalPanel(self, self.panel_body)
 
         # Output
         self.out_frame = tk.Frame(self.panel_body)
@@ -1652,12 +1660,17 @@ class PyEditor:
         if not self.config.get("show_panel", True):
             self.show_vars["show_panel"].set(True)
             self.toggle_view("show_panel", False)
-        frames = {"output": self.out_frame, "debugger": self.dbg_frame, "git": self.git.frame}
+        frames = {"output": self.out_frame, "debugger": self.dbg_frame, "git": self.git.frame,
+                  "terminal": self.terminal.frame}
         for frame in frames.values():
             frame.pack_forget()
         frames[key].pack(fill="both", expand=True)
         if key == "git" and self.current_panel != "git":
             self.git.refresh()
+        if key == "terminal":
+            self.terminal.start()
+            self.terminal.text.focus_set()
+            self.terminal.text.mark_set("insert", "end-1c")
         self.current_panel = key
         self.style_panel_tabs()
 
@@ -1742,6 +1755,7 @@ class PyEditor:
         self.output.tag_configure("diff_hunk", foreground=t["defname"])
         self.output.tag_configure("diff_meta", foreground=t["gutter_fg"])
         self.git.apply_theme(t)
+        self.terminal.apply_theme(t, self.font)
         if getattr(self, "course", None):
             self.course.apply_theme(t)
 
@@ -2139,9 +2153,14 @@ class PyEditor:
             ("<Control-plus>", lambda: self.zoom(1)), ("<Control-equal>", lambda: self.zoom(1)),
             ("<Control-minus>", lambda: self.zoom(-1)),
             ("<F5>", self.run), ("<Shift-F5>", self.stop),
+            ("<Control-grave>", self.toggle_terminal),
         ]
         for seq, func in self.shortcuts:
             self.root.bind(seq, lambda e, f=func: (f(), "break")[1])
+            if sys.platform == "darwin" and "Control-" in seq and seq != "<Control-grave>":
+                # on a Mac, ⌘ works too (⌘S, ⌘O, ...); Ctrl+C in the terminal stays Ctrl
+                self.root.bind(seq.replace("Control-", "Command-"),
+                               lambda e, f=func: (f(), "break")[1])
 
     def bind_text(self, doc):
         t = doc.text
@@ -3331,6 +3350,20 @@ class PyEditor:
         if not self._input_open:
             self.output.configure(state="disabled")
 
+    def clear_panel(self):
+        """The bottom panel's Clear button: clears whichever tab is showing."""
+        if self.current_panel == "terminal":
+            self.terminal.clear()
+        else:
+            self.clear_output()
+
+    def toggle_terminal(self):
+        """Ctrl+` (like VS Code): open the terminal, or go back to the code."""
+        if self.current_panel == "terminal" and self.root.focus_get() == self.terminal.text:
+            self.text.focus_set()
+        else:
+            self.show_panel("terminal")
+
     def clear_output(self):
         self.output.configure(state="normal")
         self.output.delete("1.0", "end")
@@ -4047,6 +4080,7 @@ class PyEditor:
         self.claude.shutdown()
         self.course.shutdown()
         self.preview.stop()
+        self.terminal.stop()
         self.root.destroy()
 
 
@@ -4185,6 +4219,11 @@ def main():
         splash = None
     shown = time.monotonic()  # the splash stays up SPLASH_MS from when it appears
     app = PyEditor(root, sys.argv[1:])
+    if sys.platform == "darwin":
+        # files opened from Finder (double-click, drag onto the Dock icon), and ⌘Q
+        root.createcommand("::tk::mac::OpenDocument",
+                           lambda *paths: [app.open_file(p) for p in paths])
+        root.createcommand("::tk::mac::Quit", app.quit)
 
     def finish():
         if splash is not None:

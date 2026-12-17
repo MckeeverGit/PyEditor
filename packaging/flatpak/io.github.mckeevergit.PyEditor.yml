@@ -1,0 +1,76 @@
+# Flatpak recipe for PyEditor. Build the installable file with:
+#   sh packaging/build-flatpak.sh
+# The Freedesktop runtime's Python has no Tk, so this builds Tcl/Tk and a Python
+# that uses them. Git and the terminal reach your real system through flatpak-spawn.
+app-id: io.github.mckeevergit.PyEditor
+runtime: org.freedesktop.Platform
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: pyeditor
+finish-args:
+  - --socket=x11              # Tk draws with X11 (works on Wayland desktops through XWayland)
+  - --share=ipc
+  - --share=network           # Claude, installing Ruff, the live-preview server on 127.0.0.1
+  - --filesystem=home         # open and save your projects
+  - --socket=ssh-auth         # git push/pull with your SSH key
+  - --talk-name=org.freedesktop.secrets      # keep the Claude API key in the encrypted keyring
+  - --talk-name=org.freedesktop.Flatpak      # the terminal, git and the file chooser run on the host
+  - --env=TCL_LIBRARY=/app/lib/tcl8.6
+  - --env=TK_LIBRARY=/app/lib/tk8.6
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.a'
+modules:
+  - name: tcl
+    subdir: unix
+    config-opts: [--enable-threads, --enable-64bit]
+    post-install:
+      - chmod 755 /app/lib/libtcl8.6.so
+    cleanup: [/bin/tclsh8.6, /lib/tclConfig.sh, /lib/tclooConfig.sh, /lib/tdbc*, /lib/itcl*, /lib/sqlite*, /lib/thread*]
+    sources:
+      - type: archive
+        url: https://downloads.sourceforge.net/project/tcl/Tcl/8.6.18/tcl8.6.18-src.tar.gz
+        sha256: 14f9af32b1767ff718477a8f974ad03c34341097e6b43f4ce54644ee974e268e
+
+  - name: tk
+    subdir: unix
+    config-opts: [--with-tcl=/app/lib, --enable-xft, --enable-64bit]
+    post-install:
+      - chmod 755 /app/lib/libtk8.6.so
+    cleanup: [/bin/wish8.6, /lib/tkConfig.sh, /lib/tk8.6/demos]
+    sources:
+      - type: archive
+        url: https://downloads.sourceforge.net/project/tcl/Tcl/8.6.18/tk8.6.18-src.tar.gz
+        sha256: 95cd528a80f5e4bdb557af9b14a7197d6860793a3894e25e7c9fad2ed05d4c3c
+
+  - name: python3
+    config-opts:
+      - --enable-shared
+      - --with-ensurepip=install
+      - --without-static-libpython
+      - --disable-test-modules
+      - TCLTK_CFLAGS=-I/app/include
+      - TCLTK_LIBS=-L/app/lib -ltcl8.6 -ltk8.6
+    post-install:
+      - /app/bin/python3 -c "import tkinter, ssl, sqlite3, ctypes"   # fail the build early if Tk is missing
+    cleanup: [/lib/python3.13/test, /lib/python3.13/idlelib, /lib/python3.13/turtledemo, /bin/idle3*, /bin/2to3*]
+    sources:
+      - type: archive
+        url: https://www.python.org/ftp/python/3.13.18/Python-3.13.18.tar.xz
+        sha256: abb0102e6d4ae027509bcb82327d9dd85515b44a3ba8ad538cfc5e9847029f68
+
+  - name: pyeditor
+    buildsystem: simple
+    build-commands:
+      - sh packaging/stage.sh /app/share/pyeditor
+      - install -Dm755 packaging/flatpak/pyeditor.sh /app/bin/pyeditor
+      - install -Dm644 data/pyeditor.desktop /app/share/applications/${FLATPAK_ID}.desktop
+      - desktop-file-edit --set-icon=${FLATPAK_ID} /app/share/applications/${FLATPAK_ID}.desktop
+      - for n in 16 24 32 48 64 128 256 512; do install -Dm644 data/icons/hicolor/${n}x${n}/apps/pyeditor.png /app/share/icons/hicolor/${n}x${n}/apps/${FLATPAK_ID}.png; done
+      - install -Dm644 packaging/flatpak/${FLATPAK_ID}.metainfo.xml /app/share/metainfo/${FLATPAK_ID}.metainfo.xml
+    sources:
+      - type: dir
+        path: ../..
+        skip: [.git, dist, .flatpak-builder, packaging/flatpak/build, packaging/flatpak/repo, parts, stage, prime]

@@ -10,3 +10,9 @@ prime/
 
 # Editor backups
 *~
+
+# Installer builds (packaging/build-*.sh)
+dist/
+packaging/flatpak/build/
+packaging/flatpak/repo/
+packaging/flatpak/.flatpak-builder/

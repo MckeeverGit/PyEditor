@@ -17,10 +17,26 @@ import tkinter as tk
 from tkinter import filedialog
 
 IN_SNAP = bool(os.environ.get("SNAP"))
+IN_FLATPAK = os.path.exists("/.flatpak-info")
+_host_zenity = None
 
 
 def _zenity():
-    return None if IN_SNAP else shutil.which("zenity")
+    """The command that starts zenity, as a list, or None."""
+    global _host_zenity
+    if IN_SNAP:
+        return None
+    if IN_FLATPAK:   # the sandbox has no zenity: use the one on the real system, if any
+        if _host_zenity is None:
+            try:
+                ok = subprocess.run(["flatpak-spawn", "--host", "which", "zenity"],
+                                    capture_output=True, timeout=5).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+            _host_zenity = ["flatpak-spawn", "--host", "zenity"] if ok else []
+        return _host_zenity or None
+    z = shutil.which("zenity")
+    return [z] if z else None
 
 
 def choose_path(root, mode, title=None, initialdir=None, initialfile=None,
@@ -36,7 +52,7 @@ def choose_path(root, mode, title=None, initialdir=None, initialfile=None,
     if not zenity:
         return _tk_dialog(root, mode, title, initialdir, initialfile, filetypes, defaultextension)
 
-    args = [zenity, "--file-selection", "--modal"]
+    args = zenity + ["--file-selection", "--modal"]
     if title:
         args.append(f"--title={title}")
     if mode == "folder":

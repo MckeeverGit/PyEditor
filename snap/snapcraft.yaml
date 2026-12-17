@@ -1,7 +1,7 @@
 name: pyeditor            # must be unique in the Snap Store: check with `snapcraft register <name>`
 title: PyEditor
 base: core24
-version: '0.6.0'
+version: '0.7.0'
 summary: A simple, good-looking Python editor
 description: |
   PyEditor is a lightweight Python editor for people who want something
@@ -64,6 +64,7 @@ parts:
       formatter.py: opt/pyeditor/formatter.py
       livepreview.py: opt/pyeditor/livepreview.py
       gitpanel.py: opt/pyeditor/gitpanel.py
+      terminalpanel.py: opt/pyeditor/terminalpanel.py
       coursepanel.py: opt/pyeditor/coursepanel.py
       data/pyeditor.png: opt/pyeditor/data/pyeditor.png
       data/splash-logo.png: opt/pyeditor/data/splash-logo.png

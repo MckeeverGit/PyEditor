@@ -31,6 +31,29 @@ adds Anthropic's `anthropic` library, which PyEditor installs for you.
 The app menu entry runs `pyeditor.py` straight from this folder, so any change you make
 takes effect the next time you open it. If you move this folder, run `./install.sh` again.
 
+## Installing on other computers
+Build the installers from this folder; they land in `dist/`:
+
+| Computer | Build it with | Install it there |
+|---|---|---|
+| Ubuntu / Debian | `sh packaging/build-deb.sh` | `sudo apt install ./pyeditor_0.7.0_all.deb` |
+| Any Linux with Flatpak | `sh packaging/build-flatpak.sh` (first build takes several minutes) | `flatpak install --user PyEditor-0.7.0.flatpak` |
+| Mac (macOS 11 or newer) | `sh packaging/build-mac.sh` | unzip, drag **PyEditor.app** to Applications |
+
+- **.deb:** apt also installs Python's Tk support if it's missing. Remove it with
+  `sudo apt remove pyeditor`.
+- **Flatpak:** the computer needs Flathub (`flatpak remote-add --if-not-exists flathub
+  https://dl.flathub.org/repo/flathub.flatpakrepo`) so it can fetch the runtime. The GIT
+  tab, the terminal and the Ubuntu file chooser use the computer's own git, shell and
+  zenity, so install git there for those.
+- **Mac:** the Mac needs Python from [python.org](https://www.python.org/downloads/macos/)
+  (its installer includes Tk; if it's missing, PyEditor says so and opens that page). The
+  app isn't signed by Apple, so the first time: right-click PyEditor.app > **Open** > Open
+  (or, if macOS refuses, System Settings > Privacy & Security > **Open Anyway**). The ⌘
+  key works for the shortcuts too (⌘S, ⌘O, ...), and you can open files from Finder.
+
+Everywhere, the Claude library and Ruff download themselves the first time they're needed.
+
 ## The window
 - **Explorer** (left, top): the files in your project folder. Click one to open it in a tab.
   File > Open Folder… picks the folder; **+** makes a new file, **↻** refreshes.
@@ -135,6 +158,28 @@ first), and Pull only fast-forwards (if both sides changed, it stops and explain
 of merging). It uses your normal Git setup and SSH keys. Snap users: run
 `sudo snap connect pyeditor:ssh-keys` once so the snap can use your SSH key.
 
+## The TERMINAL tab
+The bottom panel's **TERMINAL** tab (or **Ctrl+`**, like VS Code) is a real shell, opened in
+your project folder. Type any command and press Enter, for example:
+
+```
+git status
+git add -A
+git commit -m "Add the guessing game"
+git push
+pip install requests
+python3 my_script.py
+```
+
+- **Ctrl+C** stops the running command (with text selected, it copies instead)
+- **↑ / ↓** bring back earlier commands; **Ctrl+L** or the **Clear** button clears the screen
+- password prompts hide what you type (shown as •)
+- pasting several lines runs them one after another
+- `exit` ends the shell; press Enter to start a new one (or Run > New Terminal)
+
+It's a plain-text terminal: no colors, and full-screen programs (nano, vim, top) don't work.
+Because it can't open a text editor, give commit messages with `-m` (git reminds you).
+
 ## The COURSE sidebar
 If your learning notes (see the Claude panel) contain a course map, the sidebar shows a
 **COURSE** section: each unit's lessons and projects with ✓ done, ▶ where you are and ○ to
@@ -206,6 +251,7 @@ Edit > **Tab Expands Snippets**.
 | Keys | Does |
 |---|---|
 | F5 / Shift+F5 | Run / Stop |
+| Ctrl+` | Open the terminal (again: back to the code) |
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, Open, Save, Save As |
 | Ctrl+W | Close tab |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
@@ -243,6 +289,7 @@ formatter.py                Format Document (Ruff for Python, built-in for the r
 livepreview.py              the local web server that reloads pages when you save
 gitpanel.py                 the GIT tab
 coursepanel.py              the COURSE section of the sidebar
+terminalpanel.py            the TERMINAL tab
 CHANGELOG.md                what changed in each version
 EXTENSIONS.md               how to write extensions
 HOW-TO-CHANGE-THEMES.txt    every theme color explained
@@ -250,6 +297,7 @@ theme-template.json         starting point for a new theme
 examples/                   copied into ~/.config/pyeditor the first time it runs
 data/                       icon + app-menu entry (for install.sh)
 snap/                       packaging for the Ubuntu App Center (Snap Store)
+packaging/                  builds the .deb, Flatpak and Mac installers (into dist/)
 install.sh / uninstall.sh   add/remove the app-menu entry for your user
 ```
 

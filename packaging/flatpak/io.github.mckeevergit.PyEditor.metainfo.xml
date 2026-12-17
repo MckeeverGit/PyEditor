@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.mckeevergit.PyEditor</id>
+  <name>PyEditor</name>
+  <summary>A simple, friendly code editor for learning Python</summary>
+  <developer id="io.github.mckeevergit"><name>William McKeever</name></developer>
+  <metadata_license>CC0-1.0</metadata_license>
+  <launchable type="desktop-id">io.github.mckeevergit.PyEditor.desktop</launchable>
+  <url type="homepage">https://github.com/MckeeverGit/PyEditor</url>
+  <description>
+    <p>PyEditor edits and runs Python, HTML, CSS, JavaScript, JSON and Markdown, with
+    color-coding, a debugger, snippets, formatting, a Git tab, a terminal and a built-in
+    Claude panel for help while you learn.</p>
+  </description>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="0.7.0" date="2026-12-17"/></releases>
+</component>

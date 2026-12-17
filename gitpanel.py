@@ -22,19 +22,38 @@ def git_env():
     return env
 
 
+IN_FLATPAK = os.path.exists("/.flatpak-info")
+
+
+def git_command(cwd):
+    """How to start git: the installed one, or (in the Flatpak, which has no git of
+    its own) the one on your real system through flatpak-spawn. None if there is none."""
+    git = shutil.which("git")
+    if git:
+        return [git]
+    if IN_FLATPAK and shutil.which("flatpak-spawn"):
+        env = git_env()
+        return (["flatpak-spawn", "--host", f"--directory={cwd}"]
+                + [f"--env={k}={env[k]}" for k in ("GIT_TERMINAL_PROMPT", "LC_ALL", "GIT_SSH_COMMAND")]
+                + ["git"])
+    return None
+
+
 def run_git(args, cwd, timeout=120):
     """Returns (ok, output)."""
-    git = shutil.which("git")
+    git = git_command(cwd)
     if not git:
         return False, "Git isn't installed. Install it with: sudo apt install git"
     try:
-        r = subprocess.run([git] + args, cwd=cwd, capture_output=True, text=True,
+        r = subprocess.run(git + args, cwd=cwd, capture_output=True, text=True,
                            timeout=timeout, env=git_env())
     except subprocess.TimeoutExpired:
         return False, "Git took too long (no internet, or waiting for a password?)."
     except OSError as ex:
         return False, str(ex)
     out = (r.stdout + ("\n" if r.stdout and r.stderr else "") + r.stderr).strip()
+    if git[0] == "flatpak-spawn" and r.returncode == 127 and "git" in out:
+        return False, "Git isn't installed on this computer. Install it with: sudo apt install git"
     return r.returncode == 0, out
 
 
