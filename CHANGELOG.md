@@ -21,6 +21,10 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Go to Definition (F12 or Ctrl+Click) and Go Back (Alt+Left).
 - Rename Symbol (F2): renames a name everywhere it's used, across project files, with a
   preview and one undo step per file.
+- Step-through debugger for Python (Linux and macOS): breakpoints (F9 or click the gutter),
+  F5 pauses at them, F11 steps from the start; while paused F10/F11/Shift+F11 step over,
+  into and out. The DEBUGGER tab shows the call stack, expandable variables and an
+  Evaluate box. F10 still opens the menus when nothing is paused.
 - Insert menu (menu bar, right-click, Ctrl+I): common Python code like print, functions,
   if/else, loops, classes, try/except and files, with placeholders to type over.
 - Choosing a function from the suggestions fills in its brackets and required parameters.
@@ -31,10 +35,6 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Save is grayed out (menu and toolbar) while the file has nothing new to save.
 - File > Auto Save lets you choose when: 1.5 s, 5 s, 30 s or 2 minutes after you stop
   typing, or when you switch tabs or leave PyEditor.
-- Step-through debugger for Python (Linux and macOS): breakpoints (F9 or click the gutter),
-  F5 pauses at them, F11 steps from the start; while paused F10/F11/Shift+F11 step over,
-  into and out. The DEBUGGER tab shows the call stack, expandable variables and an
-  Evaluate box. F10 still opens the menus when nothing is paused.
 - Markdown Preview (F5 or Ctrl+Shift+V in a .md file, or View > Markdown Preview):
   - Shows the formatted page beside the editor. It updates as you type and scrolls along
     with the editor.
@@ -43,6 +43,14 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   - Open in Browser shows it in your web browser, reloading on every save.
   - Raw HTML is never run, and only web, email, heading and file links work.
 - The TERMINAL tab also pastes with Ctrl+Shift+V, like other terminals.
+
+### Changed
+- Opening a file while PyEditor is already open adds it as a tab instead of starting a
+  second window (`pyeditor --new-window` still starts one).
+- Ctrl+S on a file with nothing new to save says "Already saved" instead of writing it again.
+- Choosing a word that has a snippet (for, def, if…) from the suggestion list expands the
+  snippet.
+- File > Auto Save is now a submenu of timings instead of an on/off switch.
 
 ### Security
 - Regular-expression searches and Find in Files run in a time-limited helper process, so a
@@ -54,6 +62,12 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Python code help never runs your project's code. Standard modules are looked at in an
   isolated helper process, and modules that act on import are never imported. Keys and
   passwords are hidden in help pop-ups.
+- The debugger talks to your program over private pipes passed only to that program; it
+  opens no network port. Key-like values are hidden on screen.
+- Tests only run when you ask; Stop ends everything they started. Failure messages and the
+  PROBLEMS list hide key-like text.
+- One window: a second launch hands over its files through a socket in a folder only your
+  account can open (the sender's account is checked on Linux); only file paths are accepted.
 
 ### Documentation
 - README: PyEditor is not made, endorsed or supported by Anthropic.
