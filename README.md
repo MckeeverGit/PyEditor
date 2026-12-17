@@ -9,6 +9,16 @@
 
 A simple IDE for Python, HTML, CSS, and JS.
 
+I am not a Python programmer...yet. That said, when I started out to learn Python, I wasn't impressed 
+with the IDE options currently available. Most of them are either too difficult (VS Code) or far to simple and featureless (Thonny).
+While not necessarily bad in any respect, they just didn't offer the features that I felt would make a good IDE a solid choice for a
+beginner like myself. So, with the help of ClaudeAI, I created PyEditor. For now, vibe-coding is the only skill I have available, but it's my hope
+that in the future, as I build my skillset, I can edit or update this with my own code. 
+
+I am also making this FOSS for the community to enjoy and build on with the hopes that they can make it better. This will be distributed under the GNU Open license to serve that purpose. 
+
+<H2>Features</H2>
+
 Color-coding, auto-closing brackets, themes, fonts, extensions, boilerplate templates and a
 built-in Claude chat panel. Built on Python's standard library (tkinter); the Claude panel
 adds Anthropic's `anthropic` library, which PyEditor installs for you.
