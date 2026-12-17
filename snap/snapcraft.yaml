@@ -1,0 +1,94 @@
+name: pyeditor            # must be unique in the Snap Store: check with `snapcraft register <name>`
+title: PyEditor
+base: core24
+version: '0.6.0'
+summary: A simple, good-looking Python editor
+description: |
+  PyEditor is a lightweight Python editor for people who want something
+  simpler and nicer-looking than a full IDE.
+
+  * Color-coded Python
+  * Auto-closing brackets and quotes, smart indenting
+  * Light and dark themes, plus your own themes from simple JSON files
+  * Choose any installed monospace font and size
+  * Extensions written in plain Python
+  * Tabs, file explorer, outline and minimap
+  * Run your code with one key (F5); a debugger panel shows each error,
+    the line it happened on, the stack trace and the variables at each step
+  * Live syntax checking as you type
+  * Understands HTML, CSS, JavaScript and JSON too: build a website and
+    preview it in your browser
+  * Chat with Claude in a side panel: it sees your open file and errors,
+    explains them in plain words, and inserts code with one click
+    (needs a Claude Console account; usage is pay-as-you-go)
+grade: stable
+confinement: strict
+icon: snap/gui/pyeditor.svg
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  pyeditor:
+    command: bin/pyeditor
+    extensions: [gnome]
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-bind              # the sign-in tool listens on localhost for the browser's reply
+      - password-manager-service  # keeps an API key encrypted in the system keyring
+    environment:
+      LD_LIBRARY_PATH: $SNAP/usr/lib/$CRAFT_ARCH_TRIPLET_BUILD_FOR:$LD_LIBRARY_PATH
+
+parts:
+  runtime:
+    plugin: nil
+    stage-packages:
+      - python3
+      - python3-tk
+      - fonts-dejavu-core
+
+  pyeditor:
+    plugin: dump
+    source: .
+    organize:
+      pyeditor.py: opt/pyeditor/pyeditor.py
+      claude_panel.py: opt/pyeditor/claude_panel.py
+      data/pyeditor.png: opt/pyeditor/data/pyeditor.png
+      EXTENSIONS.md: opt/pyeditor/EXTENSIONS.md
+      HOW-TO-CHANGE-THEMES.txt: opt/pyeditor/HOW-TO-CHANGE-THEMES.txt
+      theme-template.json: opt/pyeditor/theme-template.json
+      examples: opt/pyeditor/examples
+      snap/local/launcher: bin/pyeditor
+    stage:
+      - opt/pyeditor
+      - bin/pyeditor
+
+  # Anthropic's Python library (+ keyring), bundled so the Claude panel works offline-installed.
+  claude-libs:
+    plugin: nil
+    build-packages:
+      - python3-pip
+    override-build: |
+      python3 -m pip install --no-cache-dir --target "$CRAFT_PART_INSTALL/opt/pyeditor/pylib" \
+        anthropic keyring
+
+  # Anthropic's `ant` tool, used by "Sign in with Claude". Pinned and checksum-verified.
+  ant:
+    plugin: nil
+    build-packages:
+      - curl
+    override-build: |
+      VERSION=2.21.0
+      case "$CRAFT_ARCH_BUILD_FOR" in
+        amd64) ARCH=amd64 ;;
+        arm64) ARCH=arm64 ;;
+        *) echo "unsupported architecture $CRAFT_ARCH_BUILD_FOR"; exit 1 ;;
+      esac
+      BASE="https://github.com/anthropics/anthropic-cli/releases/download/v$VERSION/ant_$VERSION"
+      curl -fsSLO "${BASE}_linux_${ARCH}.tar.gz"
+      curl -fsSL "${BASE}_checksums.txt" | grep " ant_${VERSION}_linux_${ARCH}.tar.gz\$" | sha256sum -c -
+      mkdir -p "$CRAFT_PART_INSTALL/bin"
+      tar -xzf "ant_${VERSION}_linux_${ARCH}.tar.gz" -C "$CRAFT_PART_INSTALL/bin" ant

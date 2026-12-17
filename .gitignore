@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.pyc
+
+# Snap builds (created by `snapcraft`)
+*.snap
+parts/
+stage/
+prime/
+
+# Editor backups
+*~

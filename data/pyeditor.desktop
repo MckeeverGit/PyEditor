@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=PyEditor
+GenericName=Python Editor
+Comment=A simple, good-looking Python editor
+Exec=pyeditor %F
+Icon=pyeditor
+Terminal=false
+Categories=Development;IDE;TextEditor;
+Keywords=python;code;editor;programming;
+MimeType=text/x-python;text/x-python3;text/plain;
+StartupWMClass=PyEditor
+StartupNotify=true

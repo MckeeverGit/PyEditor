@@ -1,2 +1,172 @@
 # PyEditor
-A simple IDE for Python, HTML, CSS, and JS. 
+
+A simple IDE for Python, HTML, CSS, and JS.
+
+Color-coding, auto-closing brackets, themes, fonts, extensions, boilerplate templates and a
+built-in Claude chat panel. Built on Python's standard library (tkinter); the Claude panel
+adds Anthropic's `anthropic` library, which PyEditor installs for you.
+
+## Running it
+- **App menu:** search for "PyEditor" (after running `./install.sh` once)
+- **Terminal:** `pyeditor` or `pyeditor somefile.py`
+- To remove it from the app menu: `./uninstall.sh`
+
+The app menu entry runs `pyeditor.py` straight from this folder, so any change you make
+takes effect the next time you open it. If you move this folder, run `./install.sh` again.
+
+## The window
+- **Explorer** (left, top): the files in your project folder. Click one to open it in a tab.
+  File > Open Folder… picks the folder; **+** makes a new file, **↻** refreshes.
+- **Outline** (left, bottom): the classes (◆) and functions (ƒ) in the current file. Click to jump.
+- **Tabs**: one per open file. ● means unsaved changes. Middle-click or × closes a tab.
+- **Minimap** (right edge): the whole file in miniature. Click or drag to scroll.
+- **▶ Run** (toolbar, top-right of the tabs, or F5): saves and runs the current file.
+- **Output** (bottom): what your program prints. Click a `File "...", line N` link to jump there.
+- **Debugger** (bottom): mistakes found while you type (⛔ errors, ⚠ warnings). If your
+  program crashes, it jumps to the line that failed and lists the stack trace. Click
+  a step to see its variables on the right. The status bar shows the error and warning counts.
+
+- **Claude** (right): chat with Claude about your code without leaving the editor. See below.
+
+Your open tabs and project folder are remembered for next time.
+
+## Claude panel
+Click **Sign in with Claude** in the panel on the right (View > Claude Panel, or Ctrl+L).
+Your browser opens; approve the sign-in and you're ready. Don't want Claude? Click **×** (or
+"Not now") to hide the panel; it stays hidden, and PyEditor doesn't connect to Claude
+while it's hidden. The first time, PyEditor sets
+itself up automatically (about a minute).
+
+- Claude sees the file you have open (with line numbers), your selection, the Debugger's
+  problems and your last run's output, so you can just ask "why doesn't this work?".
+  Turn that off under ⚙ > Show Claude my open file.
+- **Explain selection**, **Why the error?** and **Review my code** are one-click questions.
+  **Ask Claude** on the Output/Debugger bar does the same for the current error.
+- Every code block in a reply has **Insert** (puts it at your cursor, replacing any
+  selection; Ctrl+Z undoes it) and **Copy**.
+- ⚙ picks the model: Opus (smartest), Sonnet (about half the price) or Haiku (cheapest).
+  The bottom of the panel shows roughly what this session has cost.
+
+**Accounts and cost.** Sign-in uses a **Claude Console** account (platform.claude.com),
+which you can create while signing in. You pay per question from that account's credit,
+usually a few cents or less. Claude Pro and Max subscriptions are separate: Anthropic
+doesn't let other apps use them.
+
+**Security.** Signing in uses Anthropic's own `ant` sign-in tool; PyEditor never sees your
+password. If you use an API key instead (⚙ > Use an API Key…), it's stored encrypted in your
+system keyring (GNOME Keyring), never in a plain file. If no keyring is available, the key is
+kept only in memory and you're asked again next time.
+
+Behind the scenes, PyEditor keeps Anthropic's Python library and the sign-in tool in
+`~/.local/share/pyeditor/` (nothing system-wide changes).
+
+## Languages
+PyEditor understands **Python, HTML, CSS, JavaScript and JSON** (picked from the file name;
+change it with View > Language). For each one you get color-coding, an Outline, and the
+Debugger listing mistakes as you type:
+
+| Language | Checks while you type | Run (F5) |
+|---|---|---|
+| Python | full syntax check + warnings | runs it; crashes show the line, stack and variables |
+| HTML | unclosed/mismatched tags, duplicate ids, plus the CSS/JS inside `<style>`/`<script>` | opens the page in your browser |
+| CSS | unbalanced braces, missing `;` | opens the site's index.html |
+| JavaScript | brackets and strings; full syntax check if Node.js is installed | runs it with Node.js (or opens the page if Node.js isn't installed) |
+| JSON | full check | — |
+
+HTML helpers: typing `<div>` adds `</div>`, Enter between tags opens a new indented line,
+and typing `</` finishes the closing tag. Ctrl+/ uses each language's own comment style.
+
+**Build a website:** File > New Website… makes a folder with `index.html`, `style.css` and
+`script.js` already linked together and opens it. Press F5 to see it in your browser; after
+a change, save and refresh the browser.
+
+**Node.js** (free) lets PyEditor run and fully check JavaScript. PyEditor offers to install it
+the first time it starts (and from Run > Install Node.js), and `install.sh` asks too.
+
+**Font > Choose Code Font…** lists every font installed on your computer, with a search
+box, a size setting and a live preview of color-coded code. Fixed-width fonts are marked;
+they keep indentation lined up, but any font works. **Font > Choose Menu & Panel Font…**
+does the same for the menus, tabs, sidebar and panels. The quick-pick list under the Font
+menu has your fixed-width fonts.
+
+## Keyboard shortcuts
+| Keys | Does |
+|---|---|
+| F5 / Shift+F5 | Run / Stop |
+| Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, Open, Save, Save As |
+| Ctrl+W | Close tab |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous tab |
+| Ctrl+B | Show/hide the sidebar |
+| Ctrl+J | Show/hide the Output & Debugger panel |
+| Ctrl+L | Show/hide the Claude panel |
+| Enter / Shift+Enter (in the Claude panel) | Send / new line |
+| Ctrl+G | Go to line |
+| Ctrl+/ | Comment / uncomment lines |
+| Tab / Shift+Tab | Indent / unindent (works on several lines) |
+| Ctrl+T | Switch light/dark theme |
+| Ctrl++ / Ctrl+- | Bigger / smaller text |
+
+## Your files
+Everything you can customize lives in `~/.config/pyeditor/`:
+
+| Folder | What goes there | Guide |
+|---|---|---|
+| `themes/` | `.json` color themes | `HOW-TO-CHANGE-THEMES.txt`, `theme-template.json` |
+| `extensions/` | `.py` extensions | `EXTENSIONS.md` |
+| `templates/` | `.py` boilerplate for File > New from Template | `templates/_README.txt` |
+
+Settings (theme, font, size, author name) are saved in `~/.config/pyeditor.json`.
+
+## Project layout
+```
+pyeditor.py                 the app
+claude_panel.py             the Claude chat panel (sign-in, chat, code insert)
+EXTENSIONS.md               how to write extensions
+HOW-TO-CHANGE-THEMES.txt    every theme color explained
+theme-template.json         starting point for a new theme
+examples/                   copied into ~/.config/pyeditor the first time it runs
+data/                       icon + app-menu entry (for install.sh)
+snap/                       packaging for the Ubuntu App Center (Snap Store)
+install.sh / uninstall.sh   add/remove the app-menu entry for your user
+```
+
+## Publishing to the Ubuntu App Center
+The App Center lists apps from the **Snap Store**. The packaging recipe is `snap/snapcraft.yaml`.
+
+1. **Install the build tools** (one time):
+   ```
+   sudo snap install snapcraft --classic
+   sudo snap install lxd && sudo lxd init --auto
+   sudo usermod -aG lxd $USER     # then log out and back in
+   ```
+2. **Build the snap** from this folder:
+   ```
+   snapcraft
+   ```
+   This creates `pyeditor_0.6.0_amd64.snap`. It bundles Anthropic's Python library and
+   sign-in tool, so the Claude panel works with no extra setup.
+3. **Test it locally:**
+   ```
+   sudo snap install ./pyeditor_0.6.0_amd64.snap --dangerous
+   sudo snap connect pyeditor:password-manager-service   # lets it save API keys in the keyring
+   pyeditor
+   ```
+   The snap keeps its own settings in `~/snap/pyeditor/current/.config/pyeditor/`.
+4. **Create a Snap Store account** at https://snapcraft.io (it uses an Ubuntu One login), then:
+   ```
+   snapcraft login
+   snapcraft register pyeditor   # the name must be free; if not, change `name:` in snapcraft.yaml
+   snapcraft upload --release=stable pyeditor_0.6.0_amd64.snap
+   ```
+5. **Ask for keyring access to be automatic.** Snaps don't get `password-manager-service`
+   by default. Request auto-connection on the Snapcraft forum (category "store-requests"),
+   explaining it stores the user's Claude API key encrypted. Until it's granted, App Center
+   users can still sign in with the Sign in button; only a pasted API key isn't remembered.
+6. On snapcraft.io, open your snap's **Listing** page to add screenshots, a website and a
+   license. A good listing helps people find it in the App Center.
+
+**Before each new release,** bump `version:` in `snap/snapcraft.yaml`.
+
+**Good to know about the snap version:** code you run with F5 uses the Python bundled inside
+the snap. Python packages installed with `pip` on your system won't be importable there. The
+version from `install.sh` uses your system Python and doesn't have this limit.
