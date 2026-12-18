@@ -3,6 +3,10 @@
 All notable changes to PyEditor are listed here, newest first.
 Version numbers match `version:` in `snap/snapcraft.yaml`.
 
+## [Unreleased]
+
+Nothing yet: changes since 0.7.3 go here.
+
 ## [0.7.3] - 2026-12-17
 
 ### Added
