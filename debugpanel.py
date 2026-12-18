@@ -5,23 +5,28 @@ program).
   line when you add or remove lines above them.
 - Run (F5) with breakpoints pauses at them; Run > Step Through from the Start (F11) pauses
   at the first line.
+- Pause (F8) stops a running program at the next line of your code, even one with no
+  breakpoints (a loop that never ends, say).
 - While paused: F5 continue, F10 step over, F11 step into, Shift+F11 step out,
   Shift+F5 stop. The DEBUGGER tab shows where you are (the call stack) and the
   variables, which you can open up to see inside lists, dictionaries and objects; the
   Evaluate box works out an expression right there.
+- Breakpoints are remembered for each file between sessions, and changing them while the
+  program runs takes effect at once.
 """
 import json
 import os
-import sys
 import threading
 import tkinter as tk
 from tkinter import ttk
 
+import dbgpipes
 import secretguard
 from findreplace import visible
 
-SUPPORTED = sys.platform != "win32"      # needs pipes handed to the program (not Windows)
+SUPPORTED = True        # Linux and Mac: pass_fds; Windows: a handle list (dbgpipes.py)
 MAX_MESSAGE = 4_000_000
+MAX_SAVED_FILES = 300   # breakpoints remembered for at most this many files
 
 
 def shown(text):
@@ -69,6 +74,7 @@ class Breakpoints:
             self.app.announce(f"Breakpoint set, line {line}")
         doc.gutter.redraw()
         self.app.redraw_extra_gutters(doc)
+        self.remember(doc)
         self.app.debug.breaks_changed()
 
     def clear_all(self):
@@ -77,6 +83,8 @@ class Breakpoints:
                 d.text.mark_unset(m)
             d.gutter.redraw()
             self.app.redraw_extra_gutters(d)
+            self.remember(d, save=False)
+        self.app.save_config()
         self.app.debug.breaks_changed()
 
     def restore(self, doc, lines):
@@ -89,6 +97,46 @@ class Breakpoints:
                 self.n += 1
                 doc.text.mark_set(f"bp:{self.n}", f"{line}.0")
                 doc.text.mark_gravity(f"bp:{self.n}", "left")
+
+    # -- remembered between sessions (in PyEditor's settings, which only you can read)
+    def saved(self):
+        """{file: [lines]} from the settings, checked (the file could have been edited)."""
+        raw = self.app.config.get("breakpoints")
+        out = {}
+        if isinstance(raw, dict):
+            for path, lines in list(raw.items())[-MAX_SAVED_FILES:]:
+                if isinstance(path, str) and os.path.isabs(path) and isinstance(lines, list):
+                    good = sorted({n for n in lines if isinstance(n, int) and
+                                   not isinstance(n, bool) and 0 < n < 10_000_000})[:500]
+                    if good:
+                        out[path] = good
+        return out
+
+    def remember(self, doc, save=True):
+        """Store this file's breakpoints (or forget them if it has none)."""
+        if not doc.path or doc.lang != "python":
+            return
+        saved = self.saved()
+        path = os.path.abspath(doc.path)
+        lines = self.lines(doc)
+        saved.pop(path, None)             # re-added at the end: newest last
+        if lines:
+            saved[path] = lines
+        while len(saved) > MAX_SAVED_FILES:
+            saved.pop(next(iter(saved)))
+        self.app.config["breakpoints"] = saved
+        if save:
+            self.app.save_config()
+
+    def bring_back(self, doc):
+        """After opening a file: put back the breakpoints it had last time."""
+        if not doc.path or doc.lang != "python":
+            return
+        lines = self.saved().get(os.path.abspath(doc.path))
+        if lines:
+            self.restore(doc, lines)
+            doc.gutter.redraw()
+            self.app.redraw_extra_gutters(doc)
 
     def all(self):
         """{file: [lines]} for every open Python file with a name."""
@@ -103,12 +151,14 @@ class Breakpoints:
 
 # ---------------------------------------------------------------- one debug run
 class Session:
-    def __init__(self, app, proc, to_child, from_child):
+    def __init__(self, app, proc, to_child, from_child, loud=True):
         self.app = app
         self.proc = proc
         self.to_child = os.fdopen(to_child, "w", encoding="utf-8")
         self.from_child = from_child
         self.state = "running"              # running / paused / ended
+        self.loud = loud                    # started for breakpoints or stepping
+        self.pausing = False                # Pause pressed, waiting for the program
         self.frames = []
         self.frame = 0
         self.shown_frame = None             # whose variables are in the list now
@@ -178,7 +228,8 @@ class Debug:
         self.state_lbl = tk.Label(bar, anchor="w", font=app.ui_font)
         self.state_lbl.pack(side="left", padx=(4, 10))
         self.btns = {}
-        for key, text, func in (("continue", "▶ Continue (F5)", self.cont),
+        for key, text, func in (("pause", "⏸ Pause (F8)", self.pause),
+                                ("continue", "▶ Continue (F5)", self.cont),
                                 ("next", "⤼ Step Over (F10)", self.step_over),
                                 ("step", "↓ Step Into (F11)", self.step_into),
                                 ("return", "↑ Step Out (Shift+F11)", self.step_out),
@@ -237,17 +288,23 @@ class Debug:
 
     def update_buttons(self):
         paused = self.paused()
+        running = self.active() and not paused
         for key, b in self.btns.items():
-            b.configure(state="normal" if paused or key == "stop" else "disabled")
+            on = key == "stop" or (running if key == "pause" else paused)
+            b.configure(state="normal" if on else "disabled")
         s = self.session
         if s is None:
             text = ""
         elif paused:
             fr = s.frames[0] if s.frames else {}
             text = f"⏸ Paused at {os.path.basename(fr.get('file', '?'))}:{fr.get('line', '?')}"
+        elif s.pausing:
+            text = "⏸ Pausing…"
         else:
             text = "▶ Running…"
         self.state_lbl.configure(text=text)
+        if hasattr(self.app, "update_pause_button"):
+            self.app.update_pause_button()
 
     # -- state
     def active(self):
@@ -257,36 +314,41 @@ class Debug:
         return self.session is not None and self.session.state == "paused"
 
     def breaks_changed(self):
-        """Breakpoints apply to a paused program at once (they're sent with the next step)."""
+        """Breakpoints apply at once: a running program gets them now, a paused one with
+        the next step."""
+        s = self.session
+        if s is not None and s.state == "running":
+            s.send({"breaks": self.bps.all()})
 
     # -- starting (called by app.run)
     def wants_debug(self, doc, step):
-        return SUPPORTED and doc.lang == "python" and (step or bool(self.bps.all()))
+        """Every Python run goes through the debugger, so Pause works on any program (with
+        no breakpoints it costs nothing: it stops watching lines once the program starts)."""
+        return SUPPORTED and doc.lang == "python"
 
     def prepare(self):
-        """Pipes for a debug run: (fds to pass to the program, env additions, finish)."""
-        c_r, p_w = os.pipe()      # PyEditor -> program
-        p_r, c_w = os.pipe()      # program -> PyEditor
-        env = {"PYEDITOR_DEBUG": f"{c_r},{c_w}"}
+        """Pipes for a debug run: (Popen arguments, env additions, finish)."""
+        pipes = dbgpipes.ParentPipes()
+        env = {"PYEDITOR_DEBUG": pipes.env_value}
 
         def started(proc, doc, step):
-            os.close(c_r)
-            os.close(c_w)
+            pipes.started(proc is not None)
             if proc is None:
-                os.close(p_w)
-                os.close(p_r)
                 return
-            self.session = Session(self.app, proc, p_w, p_r)
+            loud = bool(step or self.bps.all())
+            self.session = Session(self.app, proc, pipes.to_child, pipes.from_child, loud)
             root = self.app.project_dir if self.app.project_dir and os.path.isdir(
                 self.app.project_dir) else os.path.dirname(os.path.abspath(doc.path))
             roots = [root, os.path.dirname(os.path.abspath(doc.path))]
             self.session.send({"cmd": "start", "breaks": self.bps.all(),
                                "stop_at_start": bool(step), "roots": roots})
             self.show_controls(True)
+            if not loud:
+                return
             self.app.write_output("🐞 Debugging: the program pauses at breakpoints (●). "
                                   "F10 steps over, F11 steps into, F5 continues.\n\n",
                                   "dim" if "dim" in self.app.output.tag_names() else None)
-        return (c_r, c_w), env, started
+        return pipes.popen_kwargs(), env, started
 
     # -- events from the program
     def on_event(self, session, msg):
@@ -298,6 +360,7 @@ class Debug:
             if not isinstance(frames, list) or not frames:
                 return
             session.state = "paused"
+            session.pausing = False
             session.frames = [f for f in frames if isinstance(f, dict)]
             session.frame = 0
             session.shown_frame = None
@@ -341,8 +404,8 @@ class Debug:
         doc.debug_line = line
         doc.gutter.redraw()
         app.redraw_extra_gutters(doc)
-        why = {"breakpoint": "at a breakpoint", "start": "at the start", "step": ""}.get(
-            reason, "")
+        why = {"breakpoint": "at a breakpoint", "start": "at the start", "step": "",
+               "pause": "(you pressed Pause)"}.get(reason, "")
         code = shown(fr.get("code", ""))
         app.flash_status(f"⏸ Paused {why} on line {line}: {code[:80]}    "
                          "F10 over · F11 into · Shift+F11 out · F5 continue", 3600)
@@ -425,6 +488,26 @@ class Debug:
             self.session.send({"cmd": "eval", "frame": self.session.frame, "expr": expr})
 
     # -- commands
+    def pause(self):
+        """F8: stop the running program at the next line of your code."""
+        s = self.session
+        if s is None or s.state != "running":
+            if not self.app.is_running():
+                self.app.flash_status("Nothing is running. Pause is for a running Python "
+                                      "program.", 4)
+            elif self.paused():
+                self.app.flash_status("The program is already paused.", 3)
+            else:
+                self.app.flash_status("Pause works for Python programs.", 4)
+            return
+        if not s.send({"cmd": "pause"}):
+            return
+        s.pausing = True
+        self.app.flash_status("⏸ Pausing… it stops at the next line of your code that runs "
+                              "(a program waiting for typing pauses after you press Enter).", 8)
+        self.app.announce("Pausing")
+        self.update_buttons()
+
     def _resume(self, cmd):
         if not self.paused():
             return False

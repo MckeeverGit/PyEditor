@@ -64,6 +64,27 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   up to date.
 - When a program stops with "No module named …", PyEditor offers to install it (and knows
   that `import cv2` means opencv-python, `import PIL` means pillow).
+- Debugger: Pause (F8, Run > Pause, or the ⏸ button) stops a running Python program at the
+  next line of your code, even with no breakpoints, such as a loop that never ends.
+- Debugger: breakpoints are remembered for each file between sessions, and setting or
+  removing one while the program runs takes effect at once.
+- Debugger: the Windows version is written (the program gets its private pipes through a
+  Windows handle list), ready for the Windows installer. It hasn't been tested on Windows yet.
+- Browser errors come back to PyEditor: while a page is open in the live preview, its
+  console messages, errors and files that failed to load show in the Output panel, the
+  error's line is marked in your file, and the DEBUGGER tab shows the stack (Chrome, Edge,
+  Firefox, Safari). Node.js crashes in ES modules and on Windows now show their stack too.
+- JavaScript warnings, built in: names that aren't defined (with "did you mean…?"),
+  variables never used, `=` where `===` was meant, `==` instead of `===`, and missing
+  semicolons that change what the code does (a line starting with `(`, `[` or `` ` ``, and
+  `return` on a line of its own).
+- HTML and CSS checks: links, scripts, stylesheets, pictures and CSS `url(…)` files that
+  don't exist (noting when only upper/lower case is wrong), pictures without alt text,
+  misspelled tags and CSS properties, colors that aren't colors, and classes no CSS on the
+  page styles.
+- Claude spending estimates are kept between sessions: the panel shows this session and
+  this month, and ⚙ > Spending Estimates… lists each month and the total (⚙ > Start the
+  Spending Totals Over… resets them).
 
 ### Fixed
 - Forest theme: code colors no longer blend into the green background. They now avoid
@@ -81,6 +102,10 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   help opened under the mouse could close at once.
 - Help and suggestion pop-ups never take your typing, even where focus follows the mouse.
 - The Command Palette marks the current choice in lists like Auto Save, Theme and Language.
+- The Outline shows Markdown headings as plain words, without their `**`, `_` and `` ` ``
+  marks.
+- Closing a tab could leave an error behind from the minimap drawing itself after the tab
+  was gone.
 
 ### Changed
 - The .deb installer now asks for Python 3.10 or newer (the oldest version tested).
@@ -90,6 +115,11 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
 - Choosing a word that has a snippet (for, def, if…) from the suggestion list expands the
   snippet.
 - File > Auto Save is now a submenu of timings instead of an on/off switch.
+- Every Python run goes through the debugger (so Pause always works). With no breakpoints it
+  stops watching once the program starts, so programs run just as fast.
+- The .deb installer also brings in python3-venv, which the Packages tab needs. Tested on
+  real Pop!_OS 22.04 and 24.04 systems, where neither Tk nor python3-venv is installed
+  by default.
 
 ### Security
 - Regular-expression searches and Find in Files run in a time-limited helper process, so a
@@ -117,6 +147,15 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   requirements.txt lines with links, paths or options are skipped; never system Python or
   sudo. A package space that came with a project needs your OK before use, and the
   terminal only switches to ones PyEditor made or you approved.
+- Live preview error reports are only taken with a secret code made fresh for each preview
+  (other web sites can't send fake ones), from the preview's own address, at most 16 KB
+  each and 20 a second, and are shown as plain text with keys hidden. Stack lines pointing
+  outside the site's folder are ignored.
+- The web page checks only look at files inside the site's folder, and never at network
+  paths (`\\server\share`), which on Windows could leak your login.
+- The settings file (`~/.config/pyeditor.json`: recent files, breakpoints, spending
+  estimates) is now readable only by your account, and is saved safely (a half-written
+  file can't replace it).
 
 ### Documentation
 - README: PyEditor is not made, endorsed or supported by Anthropic.

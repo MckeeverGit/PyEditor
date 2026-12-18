@@ -102,7 +102,8 @@ itself up automatically (about a minute).
 - Every code block in a reply has **Insert** (puts it at your cursor, replacing any
   selection; Ctrl+Z undoes it) and **Copy**.
 - ⚙ picks the model: Opus (smartest), Sonnet (about half the price) or Haiku (cheapest).
-  The bottom of the panel shows roughly what this session has cost.
+  The bottom of the panel shows roughly what this session and this month have cost;
+  ⚙ > Spending Estimates… lists each month and the total since you started.
 - **Saved chats:** every conversation is saved as you go, and your last chat is back the
   next time you open PyEditor. **☰** (or ⚙ > Past Chats) reopens older ones; **＋** starts
   a new one. The newest 50 are kept in `~/.local/share/pyeditor/chats/`, readable only by
@@ -131,7 +132,9 @@ Here's how paying for it works:
   question), long answers and the smartest model all cost more.
 - **How much.** A typical question costs a few cents or less. A whole lesson costs from a
   few cents up to about a dollar, depending on the model and how long the chat gets. The
-  bottom of the panel shows roughly what this session has cost.
+  bottom of the panel shows roughly what this session and this month have cost, and
+  ⚙ > Spending Estimates… keeps a running total (an estimate: the Console's Billing page
+  has the real bill).
 - **Ways to spend less:**
   - Pick Sonnet or Haiku under ⚙.
   - Start a new chat (**＋**) when you change topics.
@@ -156,9 +159,9 @@ Debugger listing mistakes as you type:
 | Language | Checks while you type | Run (F5) |
 |---|---|---|
 | Python | full syntax check, plus Ruff's code warnings: unused variables and imports, misspelled names that would crash, and more | runs it; crashes show the line, stack and variables |
-| HTML | unclosed/mismatched tags, duplicate ids, plus the CSS/JS inside `<style>`/`<script>` | opens the page in your browser |
-| CSS | unbalanced braces, missing `;` | opens the site's index.html |
-| JavaScript | brackets and strings; full syntax check if Node.js is installed | runs it with Node.js (or opens the page if Node.js isn't installed) |
+| HTML | unclosed/mismatched tags, duplicate ids, misspelled tags (`<dvi>`), links, scripts and pictures pointing at files that don't exist (with "did you mean…?"), pictures without alt text, classes no CSS on the page styles, plus the CSS/JS inside `<style>`/`<script>` | opens the page in your browser |
+| CSS | unbalanced braces, missing `;`, misspelled properties (`colr:`), colors that aren't colors (`grean`, `#ggg`), `url(…)` files that don't exist | opens the site's index.html |
+| JavaScript | brackets and strings; names that aren't defined (`consol.log`: "did you mean console?"), variables never used, `=` where `===` was meant, `==` instead of `===`, missing semicolons that change what the code does; full syntax check if Node.js is installed | runs it with Node.js (or opens the page if Node.js isn't installed); crashes show the line and stack in the Debugger |
 | JSON | full check | — |
 | Markdown (`.md`) | color for headings, **bold**, *italic*, `code`, links, lists, checkboxes and quotes; the Outline lists the headings | shows the **Markdown Preview** beside the editor (see below) |
 
@@ -171,6 +174,11 @@ and typing `</` finishes the closing tag. Ctrl+/ uses each language's own commen
 **Live preview:** Run opens web pages through a tiny web server inside PyEditor (only
 your own computer can reach it). Every time you save an HTML, CSS or JS file of that
 site, the browser reloads the page by itself.
+
+**Browser errors come back to PyEditor:** while a page is open in the live preview, its
+`console.log` messages and its errors show in the Output panel. An error's line is marked
+in your file, and the DEBUGGER tab shows where it happened and which functions led there
+(Chrome, Edge, Firefox and Safari). Files the page couldn't load are listed too.
 
 **Node.js** (free) lets PyEditor run and fully check JavaScript. PyEditor offers to install it
 the first time it starts (and from Run > Install Node.js), and `install.sh` asks too.
@@ -269,6 +277,11 @@ Watch your Python program run one line at a time (Linux and macOS for now).
   Into), **Shift+F11** finishes the current function (Step Out), **F5** carries on to the
   next breakpoint, and **Shift+F5** stops.
 - Stepping only goes into your own files, not into Python's or installed packages' code.
+- **Pause (F8)** stops a running program at the next line of your code, even with no
+  breakpoints: handy for a loop that never ends. Then step, look at the variables, or
+  press F5 to let it carry on.
+- Breakpoints are remembered for each file, so they're back next time you open it, and
+  setting one while the program runs takes effect straight away.
 
 ## Tests, problems and commands
 **TESTS tab** (Run > Run All Tests, or **Ctrl+Shift+T**)
@@ -509,6 +522,7 @@ Edit > **Tab Expands Snippets**.
 | Keys | Does |
 |---|---|
 | F5 / Shift+F5 | Run / Stop |
+| F8 | Pause a running Python program |
 | Ctrl+` | Open the terminal (again: back to the code) |
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S | New, Open, Save, Save As |
 | Ctrl+W | Close tab |
@@ -586,6 +600,8 @@ pyintel.py                  Python code understanding: suggestions, help, defini
 intelui.py                  the suggestion list, help pop-up, Go to Definition and Rename
 debugpanel.py               the step-through debugger (breakpoints, controls, variables)
 dbgchild.py                 the debugger's half that runs inside your program
+dbgpipes.py                 the debugger's private pipes (Linux, Mac and Windows)
+webcheck.py                 the HTML, CSS and JavaScript warnings
 insertmenu.py               the Insert menu and the right-click Insert menu
 palette.py                  the Command Palette
 testpanel.py                the TESTS tab
@@ -648,7 +664,12 @@ things until Tk adds that. If something doesn't work for you, please
   credentials files, anything in `.ssh` or `.git`) are never sent at all.
 - **Live preview** only answers your own computer, and only serves the website's visible
   files: never hidden files (`.git`, `.env`), key or credential files, or anything a link
-  points to outside the folder. It won't serve your whole home folder.
+  points to outside the folder. It won't serve your whole home folder. Error reports from
+  the page are only accepted with a secret code made fresh each time, so other web sites
+  can't send fake ones; they're size- and rate-limited and shown as plain text, with keys
+  hidden.
+- **The web page checks** only read your files and look at whether linked files exist in
+  the site's folder. They never look outside it, and never at network paths.
 - **Crash-recovery copies** of unsaved work are kept in
   `~/.local/share/pyeditor/recovery/`, readable only by your user account. They're deleted
   when you save or close the tab, or close PyEditor normally. Passwords and keys in them
@@ -667,6 +688,8 @@ things until Tk adds that. If something doesn't work for you, please
 - **The debugger** talks to your program through two private pipes that only PyEditor and
   that program have; it opens no network port. Keys and passwords in variable values are
   hidden on screen.
+- **Settings** (`~/.config/pyeditor.json`, with your recent files, breakpoints and Claude
+  spending estimates) can only be read by your user account.
 - **One window:** a second launch hands its files to the open PyEditor through a socket
   file in a folder only your account can open; on Linux it also checks the sender is
   your own account. Only file paths are accepted.

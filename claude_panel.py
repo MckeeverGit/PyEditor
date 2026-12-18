@@ -634,6 +634,8 @@ class ClaudePanel:
         m.add_command(label="Use an API Key…", command=self.enter_key)
         m.add_command(label="Open Claude Console (credit & usage)",
                       command=lambda: webbrowser.open(CONSOLE_URL))
+        m.add_command(label="Spending Estimates…", command=self.show_spending)
+        m.add_command(label="Start the Spending Totals Over…", command=self.reset_spending)
         x, y = self.gear.winfo_rootx(), self.gear.winfo_rooty() + self.gear.winfo_height()
         self.app.popup_menu(m, x, y)
 
@@ -655,7 +657,11 @@ class ClaudePanel:
     def update_footer(self):
         name = next((label.split(":")[0] for mid, label, *_ in MODELS if mid == self.model),
                     self.model)
+        month = self.month_cost()
         cost = f"   ·   about ${self.session_cost:.2f} this session" if self.session_cost else ""
+        if month >= 0.005:
+            cost += f"{'' if cost else '   ·   about'} ${month:.2f} this month"
+            cost = cost.replace("session $", "session, $")
         self.footer.configure(text=f"{name}{cost}")
 
     # ------------------------------------------------------------ signing in
@@ -1044,8 +1050,74 @@ class ClaudePanel:
                      next((i, o) for mid, _l, i, o in MODELS if mid == self.model))
         tokens_in = ((u.input_tokens or 0) + 1.25 * (u.cache_creation_input_tokens or 0)
                      + 0.1 * (u.cache_read_input_tokens or 0))
-        self.session_cost += (tokens_in * price[0] + (u.output_tokens or 0) * price[1]) / 1e6
+        cost = (tokens_in * price[0] + (u.output_tokens or 0) * price[1]) / 1e6
+        self.session_cost += cost
+        self.add_to_totals(cost)
         self.update_footer()
+
+    # ------------------------------------------------------------ spending totals
+    # Kept in PyEditor's settings file (only you can read it): an estimate from the
+    # token counts of each reply, never the real bill (the Claude Console has that).
+    def cost_totals(self):
+        """{"total": dollars, "since": "YYYY-MM-DD", "months": {"YYYY-MM": dollars}},
+        checked, since the settings file can be edited by hand."""
+        raw = self.cfg.get("claude_costs")
+        raw = raw if isinstance(raw, dict) else {}
+
+        def money(v):
+            return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) \
+                and 0 <= v < 1e7 else 0.0
+        since = raw.get("since")
+        if not (isinstance(since, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", since)):
+            since = time.strftime("%Y-%m-%d")
+        months = {}
+        if isinstance(raw.get("months"), dict):
+            for k, v in raw["months"].items():
+                if isinstance(k, str) and re.fullmatch(r"\d{4}-\d\d", k):
+                    months[k] = money(v)
+        months = dict(sorted(months.items())[-36:])      # three years is plenty
+        return {"total": money(raw.get("total")), "since": since, "months": months}
+
+    def add_to_totals(self, cost):
+        if not cost or cost < 0:
+            return
+        t = self.cost_totals()
+        t["total"] += cost
+        month = time.strftime("%Y-%m")
+        t["months"][month] = t["months"].get(month, 0.0) + cost
+        self.cfg["claude_costs"] = t
+        self.app.save_config()
+
+    def month_cost(self):
+        return self.cost_totals()["months"].get(time.strftime("%Y-%m"), 0.0)
+
+    def show_spending(self):
+        t = self.cost_totals()
+        names = ("January February March April May June July August September October "
+                 "November December").split()
+        lines = [f"This session: about ${self.session_cost:.2f}"]
+        for k in sorted(t["months"], reverse=True)[:12]:
+            y, m = k.split("-")
+            lines.append(f"{names[int(m) - 1]} {y}: about ${t['months'][k]:.2f}")
+        since = time.strftime("%B %-d, %Y", time.strptime(t["since"], "%Y-%m-%d")) \
+            if sys.platform != "win32" else t["since"]
+        lines.append(f"\nAll together since {since}: about ${t['total']:.2f}")
+        lines.append("\nThese are PyEditor's estimates from the size of each question and "
+                     "answer. Your real bill (and your remaining credit) is on the Claude "
+                     "Console's Billing and Usage pages.\n\nOpen the Claude Console now?")
+        if messagebox.askyesno("Claude spending estimates", "\n".join(lines),
+                               parent=self.app.root):
+            webbrowser.open(CONSOLE_URL)
+
+    def reset_spending(self):
+        if messagebox.askyesno("Claude spending estimates",
+                               "Start the spending totals over from today? (This only "
+                               "clears PyEditor's estimates. It doesn't change your bill.)",
+                               parent=self.app.root, default="no"):
+            self.cfg["claude_costs"] = {"total": 0.0, "since": time.strftime("%Y-%m-%d"),
+                                        "months": {}}
+            self.app.save_config()
+            self.update_footer()
 
     def new_chat(self, show=True):
         self._gen += 1          # any reply still arriving belongs to the old chat

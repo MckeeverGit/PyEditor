@@ -81,6 +81,8 @@ parts:
       testpanel.py: opt/pyeditor/testpanel.py
       problemspanel.py: opt/pyeditor/problemspanel.py
       packagepanel.py: opt/pyeditor/packagepanel.py
+      dbgpipes.py: opt/pyeditor/dbgpipes.py
+      webcheck.py: opt/pyeditor/webcheck.py
       singleinstance.py: opt/pyeditor/singleinstance.py
       secretguard.py: opt/pyeditor/secretguard.py
       LICENSE: opt/pyeditor/LICENSE

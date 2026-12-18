@@ -3,15 +3,24 @@ when you debug). It pauses at breakpoints and steps, and answers PyEditor's ques
 about variables while paused.
 
 It talks to PyEditor over two private pipes that only PyEditor and this program have,
-one JSON message per line; nothing listens on the network.
+one JSON message per line; nothing listens on the network (see dbgpipes.py).
+
+Pause: a small thread listens for PyEditor's messages while the program runs. For Pause
+(or breakpoints changed while running) it signals the program's main thread, which starts
+watching lines again and stops at the next line of your code.
 """
 import bdb
 import json
 import os
+import queue
 import reprlib
+import signal
 import sys
+import threading
 import tokenize
 import types
+
+import dbgpipes
 
 MAX_VARS = 300
 MAX_CHILDREN = 200
@@ -87,19 +96,36 @@ def code_line(filename, line, lines_cache={}):
 
 
 class Channel:
-    def __init__(self, fds):
-        r, w = (int(x) for x in fds.split(","))
+    """Messages from PyEditor arrive on a reading thread and wait in a queue, so they can
+    be seen while the program runs (Pause) as well as while it's paused."""
+
+    def __init__(self, value):
+        r, w = dbgpipes.child_fds(value)
         self.r = os.fdopen(r, "r", encoding="utf-8")
         self.w = os.fdopen(w, "w", encoding="utf-8")
+        self.q = queue.Queue()
+        self.closed = False
+        self.on_message = None          # set by the debugger: called on the reading thread
+        self.lock = threading.Lock()
 
-    def send(self, msg):
-        try:
-            self.w.write(json.dumps(msg) + "\n")
-            self.w.flush()
-        except (OSError, ValueError):
-            pass
+    def start_reading(self):
+        threading.Thread(target=self._read, name="pyeditor-debugger", daemon=True).start()
 
-    def recv(self):
+    def _read(self):
+        while True:
+            msg = self._read_one()
+            if msg is None:
+                self.closed = True
+                self.q.put(None)
+                return
+            self.q.put(msg)
+            if self.on_message:
+                try:
+                    self.on_message(msg)
+                except Exception:        # noqa: BLE001  (never break the program)
+                    pass
+
+    def _read_one(self):
         try:
             line = self.r.readline(1_000_000)
         except (OSError, ValueError):
@@ -112,6 +138,27 @@ class Channel:
             return {}
         return msg if isinstance(msg, dict) else {}
 
+    def send(self, msg):
+        try:
+            with self.lock:
+                self.w.write(json.dumps(msg) + "\n")
+                self.w.flush()
+        except (OSError, ValueError):
+            pass
+
+    def recv(self, block=True):
+        """The next message; None once PyEditor has gone away (or, with block=False, if
+        there's nothing waiting)."""
+        if self.closed and self.q.empty():
+            return None
+        try:
+            msg = self.q.get(block)
+        except queue.Empty:
+            return None
+        if msg is None:
+            self.q.put(None)             # keep saying "gone" to later calls
+        return msg
+
 
 class Debugger(bdb.Bdb):
     def __init__(self, chan, roots, stop_at_start):
@@ -121,6 +168,64 @@ class Debugger(bdb.Bdb):
         self.stop_at_start = stop_at_start
         self.started = False
         self.frames = []             # paused: your frames, innermost first
+        self.in_pause = False        # True while stopped and talking to PyEditor
+        self.want_pause = False      # Pause was pressed: stop at the next line of your code
+        self.skip_once = False       # tracing was turned back on only to pick up breakpoints
+        self.main_id = threading.main_thread().ident
+        self.sig = getattr(signal, "SIGUSR1", None) or getattr(signal, "SIGBREAK", None)
+        self.sig_ok = False
+
+    # -- Pause and breakpoints while the program runs
+    def listen(self):
+        """Call on the main thread before the program starts."""
+        if self.sig is not None:
+            try:
+                signal.signal(self.sig, self.on_signal)
+                self.sig_ok = True
+            except (ValueError, OSError):
+                self.sig_ok = False
+        self.chan.on_message = self.on_message
+        self.chan.start_reading()
+
+    def on_message(self, msg):
+        """On the reading thread: wake the main thread for Pause or new breakpoints."""
+        if self.in_pause or not self.sig_ok:
+            return
+        if msg.get("cmd") != "pause" and "breaks" not in msg:
+            return
+        try:
+            if hasattr(signal, "pthread_kill"):
+                # a real signal, so a sleeping program wakes up for it
+                signal.pthread_kill(self.main_id, self.sig)
+            else:
+                import _thread
+                _thread.interrupt_main(self.sig)
+        except (OSError, ValueError, RuntimeError):
+            pass
+
+    def on_signal(self, _signum, frame):
+        """On the main thread, between two steps of the program."""
+        if self.in_pause or frame is None:
+            return
+        pause = changed = False
+        while True:
+            msg = self.chan.recv(block=False)
+            if msg is None:
+                break
+            if "breaks" in msg:
+                self.set_breaks(msg["breaks"])
+                changed = True
+            if msg.get("cmd") == "pause":
+                pause = True
+        if pause:
+            self.want_pause = True
+            self.skip_once = False
+        elif changed:
+            self.skip_once = True
+        else:
+            return
+        # watch lines again from here (bdb stops watching when there's nothing to stop at)
+        self.set_trace(frame)
 
     def is_user(self, filename):
         if not filename or filename.startswith("<"):
@@ -149,6 +254,12 @@ class Debugger(bdb.Bdb):
 
     def user_line(self, frame):
         filename = frame.f_code.co_filename
+        if self.skip_once:
+            # only here to start watching for new breakpoints: carry on unless this is one
+            self.skip_once = False
+            if not self.get_breaks(self.canonic(filename), frame.f_lineno):
+                self.set_continue()
+                return
         if not self.started:
             self.started = True
             if not self.stop_at_start:
@@ -157,12 +268,20 @@ class Debugger(bdb.Bdb):
             reason = "start"
         elif self.get_breaks(self.canonic(filename), frame.f_lineno):
             reason = "breakpoint"
+        elif self.want_pause:
+            reason = "pause"
         else:
             reason = "step"
         if reason != "breakpoint" and not self.is_user(filename):
+            if reason == "pause":
+                # paused inside code that isn't yours (a library's loop that calls yours,
+                # say): keep going one line at a time until a line of yours runs
+                self.set_step()
+                return
             # stepped into code that isn't yours: let it run, stop again back in your code
             self.set_return(frame)
             return
+        self.want_pause = False
         self.pause(frame, reason)
 
     def user_return(self, frame, return_value):
@@ -173,6 +292,13 @@ class Debugger(bdb.Bdb):
 
     # -- paused
     def pause(self, frame, reason):
+        self.in_pause = True
+        try:
+            self._pause(frame, reason)
+        finally:
+            self.in_pause = False
+
+    def _pause(self, frame, reason):
         stack, _i = self.get_stack(frame, None)
         mine = [(f, n) for f, n in stack if self.is_user(f.f_code.co_filename) or f is frame]
         mine.reverse()
@@ -211,6 +337,8 @@ class Debugger(bdb.Bdb):
             if cmd == "stop":
                 self.set_quit()
                 return
+            if cmd == "pause":
+                continue                 # already paused
             if cmd == "vars":
                 n = msg.get("frame", 0)
                 self.chan.send({"ev": "vars", "frame": n, "vars": self.vars_of(n)})
@@ -267,11 +395,12 @@ class Debugger(bdb.Bdb):
 def run(path, fds):
     """Run the program at `path` under the debugger."""
     chan = Channel(fds)
-    first = chan.recv() or {}
+    first = chan._read_one() or {}
     roots = first.get("roots") if isinstance(first.get("roots"), list) else []
     roots = [r for r in roots if isinstance(r, str)] or [os.path.dirname(path)]
     dbg = Debugger(chan, roots, bool(first.get("stop_at_start")))
     dbg.set_breaks(first.get("breaks", {}))
+    dbg.listen()
     with tokenize.open(path) as f:
         source = f.read()
     code = compile(source, path, "exec")

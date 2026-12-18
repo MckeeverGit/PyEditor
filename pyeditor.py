@@ -45,6 +45,7 @@ import random
 import tkinter as tk
 import traceback
 import unicodedata
+import urllib.parse
 import warnings
 import webbrowser
 from html.parser import HTMLParser
@@ -65,6 +66,7 @@ import multicursor  # noqa: E402  (multiple cursors)
 import recovery  # noqa: E402  (crash recovery)
 import intelui  # noqa: E402  (Python autocomplete, help, Go to Definition, Rename)
 import debugpanel  # noqa: E402  (step-through debugger)
+import webcheck  # noqa: E402  (warnings for HTML, CSS and JavaScript)
 import palette  # noqa: E402  (the Command Palette)
 import testpanel  # noqa: E402  (the TESTS tab)
 import problemspanel  # noqa: E402  (the PROBLEMS tab)
@@ -664,11 +666,15 @@ def parse_node_error(text):
     if not m:
         return None
     frames = []
-    for fm in re.finditer(r"^\s+at (?:(.+?) \()?(?:file://)?(/[^():\n]+):(\d+):(\d+)\)?\s*$",
+    # "at fn (/home/you/app.js:3:12)", "at file:///home/you/app.mjs:3:12",
+    # "at fn (C:\\Users\\you\\app.js:3:12)"; node:internal frames are left out
+    for fm in re.finditer(r"^\s+at (?:(.+?) \()?(?:file://(?=/))?/?((?<=/)[A-Za-z]:/[^():\n]+|"
+                          r"/[^():\n]+|[A-Za-z]:\\[^():\n]+):(\d+):(\d+)\)?\s*$",
                           text, re.MULTILINE):
-        frames.append({"file": fm.group(2), "line": int(fm.group(3)),
+        path = urllib.parse.unquote(fm.group(2)) if "file://" in fm.group(0) else fm.group(2)
+        frames.append({"file": path, "line": int(fm.group(3)),
                        "func": fm.group(1) or "<anonymous>",
-                       "code": linecache.getline(fm.group(2), int(fm.group(3))).strip(),
+                       "code": linecache.getline(path, int(fm.group(3))).strip(),
                        "locals": {}})
     frames.reverse()
     if not frames:
@@ -758,7 +764,11 @@ def outline_items(lang, src):
             m = None if in_code else re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$", line)
             if m:
                 level = len(m.group(1))
-                items.append(((level - 1) * 4, m.group(2)[:60], i,
+                try:        # "**Big** _idea_ with `code` and [a link](x)" -> plain words
+                    label = " ".join(mdpreview.plain_text(m.group(2)).split()) or m.group(2)
+                except Exception:      # noqa: BLE001  (show the heading as typed instead)
+                    label = m.group(2)
+                items.append(((level - 1) * 4, label[:60], i,
                               "class" if level <= 2 else "func"))
     elif lang == "html":
         p = _HTMLOutline()
@@ -1337,8 +1347,11 @@ class Minimap(tk.Canvas):
                   lambda e: self.doc.yview("scroll", -1 if e.delta > 0 else 1, "units"))
 
     def redraw(self):
-        if not self.winfo_ismapped():
-            return
+        try:
+            if not self.winfo_exists() or not self.winfo_ismapped():
+                return
+        except tk.TclError:
+            return              # its tab was closed
         self.delete("all")
         t = THEMES[self.doc.app.theme_name]
         src = self.doc.text.get("1.0", "end-1c")
@@ -1573,7 +1586,8 @@ class PyEditor:
                          save=False)
 
         self.snippets = Snippets(self, os.path.join(CONFIG_DIR, "snippets"))
-        self.preview = LivePreview()
+        self.preview = LivePreview(
+            on_report=lambda m: self._queue.put((self.on_browser_report, (m,))))
         self.speaker = a11y.Speaker()
         self.folding = folding_mod.Folding(self)
         self.recovery = recovery.Recovery()
@@ -1877,6 +1891,7 @@ class PyEditor:
 
         m_run = tk.Menu(menubar, tearoff=0)
         m_run.add_command(label="Run Current File", accelerator="F5", command=self.run)
+        m_run.add_command(label="Pause", accelerator="F8", command=lambda: self.debug.pause())
         m_run.add_command(label="Stop", accelerator="Shift+F5", command=self.stop)
         m_run.add_separator()
         m_run.add_command(label="Run All Tests", accelerator="Ctrl+Shift+T",
@@ -1929,8 +1944,9 @@ class PyEditor:
             self.buttons.append(self.make_button(self.toolbar, label, cmd))
         self.save_btn = self.buttons[-1]
         self.run_btn = self.make_button(self.toolbar, "▶  Run", self.run)
+        self.pause_btn = self.make_button(self.toolbar, "⏸  Pause", lambda: self.debug.pause())
         self.stop_btn = self.make_button(self.toolbar, "■  Stop", self.stop)
-        self.buttons += [self.run_btn, self.stop_btn]
+        self.buttons += [self.run_btn, self.pause_btn, self.stop_btn]
         self.theme_btn = self.make_button(self.toolbar, "", self.toggle_theme, side="right")
         self.buttons.append(self.theme_btn)
 
@@ -2708,6 +2724,7 @@ class PyEditor:
             ("<Shift-F11>", lambda: self.debug_step("out")),
             ("<Control-grave>", self.toggle_terminal),
             # keyboard access: areas, panels and read-aloud
+            ("<F8>", lambda: self.debug.pause()),
             ("<F6>", lambda: self.cycle_area(1)), ("<Shift-F6>", lambda: self.cycle_area(-1)),
             ("<F1>", self.keyboard_help),
             ("<Control-V>", self.toggle_md_preview),
@@ -3327,6 +3344,15 @@ class PyEditor:
         doc.minimap.redraw()
         self.refresh_debugger()
 
+    def site_root(self, doc):
+        """Where a web page's "/..." links start: the project folder, if the page is in it."""
+        if not doc.path:
+            return None
+        if self.project_dir and os.path.realpath(doc.path).startswith(
+                os.path.realpath(self.project_dir) + os.sep):
+            return self.project_dir
+        return os.path.dirname(doc.path)
+
     def check_syntax(self, doc):
         doc.problems = []
         src = doc.text.get("1.0", "end-1c")
@@ -3339,15 +3365,27 @@ class PyEditor:
                 doc.problems.append({"kind": "error", "line": ex.lineno,
                                      "message": f"JSON: {ex.msg}"})
             return
+        deeper = self.config.get("lint", True)      # the warnings (webcheck.py)
         if lang == "html":
             doc.problems = html_problems(src)
+            if deeper:
+                doc.problems += webcheck.html_checks(src, doc.path, self.site_root(doc),
+                                                     list(html_embedded(src)))
             return
         if lang == "css":
             doc.problems = css_problems(src)
+            if deeper:
+                doc.problems += webcheck.css_checks(src, page_path=doc.path,
+                                                    site_root=self.site_root(doc))
             return
         if lang == "javascript":
             doc.problems = bracket_problems("javascript", src)
-            if NODE and not doc.problems:
+            if doc.problems:
+                return
+            if deeper:
+                known, used = webcheck.js_file_neighbours(doc.path) if doc.path else ((), ())
+                doc.problems = webcheck.js_warnings(src, known=known, used_elsewhere=used)
+            if NODE:
                 self.start_node_check(doc, src)
             return
         if lang != "python":
@@ -3443,6 +3481,8 @@ class PyEditor:
     def finish_node_check(self, doc, src, problems):
         if doc not in self.docs or doc.text.get("1.0", "end-1c") != src:
             return  # the code changed since; a newer check is coming
+        if not problems:
+            return  # no syntax error: the warnings already shown stay
         doc.problems = problems
         self.apply_marks(doc)
         doc.minimap.redraw()
@@ -3842,6 +3882,7 @@ class PyEditor:
         doc.text.mark_set("insert", "1.0")
         doc.text.edit_reset()
         doc.text.edit_modified(False)
+        self.debug.bps.bring_back(doc)
         self.config["last_dir"] = os.path.dirname(path)
         self.switch_to(doc)
         self.add_recent("recent_files", path)
@@ -3865,11 +3906,21 @@ class PyEditor:
             return False
         doc.text.edit_modified(False)
         self.recovery.forget(doc)
+        if self.debug.bps.lines(doc) or os.path.abspath(doc.path) in self.debug.bps.saved():
+            self.debug.bps.remember(doc)      # breakpoints may have moved with the lines
         self.problems.file_saved(doc.path)
         self.update_tab(doc)
         self.update_title()
         self.fire("save", doc.path)
-        self.preview.file_saved(doc.path)
+        if self.preview.file_saved(doc.path) and self.runtime_error and \
+                self.runtime_error.get("browser"):
+            # the page reloads now, so its old error mark goes
+            self.runtime_error = None
+            for d in self.docs:
+                if d.runtime_lines:
+                    d.runtime_lines = {}
+                    self.apply_marks(d)
+            self.refresh_debugger()
         if self.current_panel == "git":
             self.git.refresh()
         return True
@@ -4494,7 +4545,7 @@ class PyEditor:
                 "Ctrl+Shift+P: Command Palette (every command, searchable)\n"
                 "Ctrl+I (or right-click): Insert common code (print, function, loop…)\n"
                 "Ctrl+Shift+T: run your tests (TESTS tab)\n"
-                "Debugger: F9 breakpoint   F11 step through from the start\n"
+                "Debugger: F9 breakpoint   F11 step through from the start   F8 pause\n"
                 "  paused: F5 continue  F10 step over  F11 step into  Shift+F11 step out\n\n"
                 "Read aloud (View > Accessibility):\n"
                 "Ctrl+Alt+A: read aloud on/off (then moving between lines reads each line)\n"
@@ -4651,6 +4702,75 @@ class PyEditor:
                               f"you change something, save and press F5 in the browser to "
                               f"refresh.\n")
 
+    # a browser's stack line: "at fn (http://127.0.0.1:1234/app.js:12:5)" (Chrome, Edge)
+    # or "fn@http://127.0.0.1:1234/app.js:12:5" (Firefox, Safari)
+    BROWSER_FRAME = re.compile(r"(?:^\s*at\s+(?:(.{0,200}?)\s+\()?|^(.{0,200}?)@)"
+                               r"(https?://[^\s()]{1,500}?):(\d{1,9}):(\d{1,9})\)?\s*$")
+
+    def on_browser_report(self, msg):
+        """An error or console message from a page in the live preview (livepreview.py).
+        Everything in it comes from the page, so it's checked and shown as plain text."""
+        def text(key, limit):
+            v = msg.get(key)
+            return debugpanel.shown(v)[:limit] if isinstance(v, (str, int, float)) else ""
+        kind = msg.get("kind")
+        message = text("message", 2000)
+        page = self.preview.file_for(msg.get("page"))
+        where = os.path.basename(page) if page else "the page"
+        if kind == "console":
+            level = msg.get("level") if msg.get("level") in ("log", "info", "warn",
+                                                              "error") else "log"
+            tag = "err" if level == "error" else None
+            self.write_output(f"🌐 console.{level}: {message}\n", tag)
+            return
+        if kind == "load":
+            self.write_output(f"🌐 {where}: {message} (a file it uses is missing, or the "
+                              f"address is wrong)\n", "err")
+            return
+        if kind != "error":
+            return
+        typ = text("type", 80) or "Error"
+        # browsers start the message with "Uncaught TypeError: ": the type is shown already
+        message = re.sub(r"^(?:Uncaught\s+)?(?:" + re.escape(typ) + r"):\s*", "", message)
+        frames = []
+        lines = str(msg.get("stack") or "")[:20000].split("\n")
+        for m in (self.BROWSER_FRAME.search(x) for x in lines[:60] if len(x) <= 600):
+            if not m:
+                continue
+            path = self.preview.file_for(m.group(3))
+            if path:
+                line = int(m.group(4))
+                frames.append({"file": path, "line": line,
+                               "func": (m.group(1) or m.group(2) or "").strip()[:80]
+                               or "<page>",
+                               "code": linecache.getline(path, line).strip()[:200],
+                               "locals": {}})
+            if len(frames) >= 30:
+                break
+        if not frames:
+            path = self.preview.file_for(msg.get("url"))
+            line = msg.get("line")
+            if path and isinstance(line, int) and not isinstance(line, bool) and line > 0:
+                frames.append({"file": path, "line": line, "func": "<page>",
+                               "code": linecache.getline(path, line).strip()[:200],
+                               "locals": {}})
+        frames.reverse()             # outermost first, like Python's
+        top = frames[-1] if frames else None
+        at = f"  ({os.path.basename(top['file'])}, line {top['line']})" if top else ""
+        self.write_output(f"🌐 Error in {where}: {typ}: {message}{at}\n", "err")
+        self.announce(f"The web page had an error: {typ}: {message}")
+        if not top:
+            return
+        self.runtime_error = {"type": typ, "message": message, "frames": frames,
+                              "browser": True}
+        doc = next((d for d in self.docs if d.path and os.path.realpath(d.path) ==
+                    os.path.realpath(top["file"])), None)
+        if doc:                      # marked, without moving your cursor
+            doc.runtime_lines = {int(top["line"]): f"{typ}: {message}"}
+            self.apply_marks(doc)
+            doc.minimap.redraw()
+        self.refresh_debugger(force=True)
+
     def run(self, step=False):
         """F5. With breakpoints in a Python file it runs under the debugger; step=True
         (F11) pauses at the first line."""
@@ -4705,15 +4825,15 @@ class PyEditor:
         if not debugpanel.SUPPORTED and lang == "python" and self.debug.bps.all():
             self.write_output("(Breakpoints are ignored: the debugger isn't available on "
                               "Windows yet.)\n\n", "err")
-        fds, started = (), None
+        popen_kw, started = {}, None
         if debug:
-            fds, extra, started = self.debug.prepare()
+            popen_kw, extra, started = self.debug.prepare()
             env.update(extra, PYEDITOR_APPDIR=APP_DIR)
         try:
             self.proc = subprocess.Popen(
                 cmd,
                 cwd=os.path.dirname(doc.path), env=env, stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE, stdin=subprocess.PIPE, bufsize=0, pass_fds=fds)
+                stderr=subprocess.PIPE, stdin=subprocess.PIPE, bufsize=0, **popen_kw)
         except OSError as ex:
             if started:
                 started(None, doc, step)
@@ -5017,6 +5137,17 @@ class PyEditor:
         self.stop_btn.configure(fg=fg, activeforeground=fg,
                                 text="■  Stop (running)" if running else "■  Stop")
         self.tab_stop.configure(fg=fg)
+        self.update_pause_button()
+
+    def update_pause_button(self):
+        """Pause is lit while a Python program runs and isn't paused yet."""
+        btn = getattr(self, "pause_btn", None)
+        if btn is None:
+            return
+        t = THEMES[self.theme_name]
+        can = self.debug.active() and not self.debug.paused()
+        fg = t["number"] if can else t["gutter_fg"]
+        btn.configure(fg=fg, activeforeground=fg)
 
     # ------------------------------------------------------------- themes
     def ensure_user_dirs(self):
@@ -5550,8 +5681,14 @@ class PyEditor:
                            font_family=self.font.cget("family"))
         try:
             os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-            with open(CONFIG_PATH, "w") as f:
+            # only you can read it: it lists your files, folders and breakpoints
+            tmp = CONFIG_PATH + ".tmp"
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC |
+                         getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(fd, "w") as f:
+                os.chmod(tmp, 0o600) if os.name != "nt" else None
                 json.dump(self.config, f, indent=2)
+            os.replace(tmp, CONFIG_PATH)
         except Exception:
             pass
 

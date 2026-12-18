@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds dist/pyeditor_VERSION_all.deb, an installer for Ubuntu and Debian.
 # Install it on another machine with:  sudo apt install ./pyeditor_VERSION_all.deb
-# (apt also installs Python's Tk support if it's missing.)
+# (apt also installs Python's Tk support if it's missing, and python3-venv for the
+# Packages tab.)
 set -e
 SRC="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="$(sed -n 's/^APP_VERSION = "\(.*\)"/\1/p' "$SRC/pyeditor.py")"
@@ -35,7 +36,7 @@ Section: devel
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.10), python3-tk
-Recommends: git, zenity, python3-pip
+Recommends: git, zenity, python3-pip, python3-venv
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Maintainer: William McKeever <william.mckeever@proton.me>
 Homepage: https://github.com/MckeeverGit/PyEditor
