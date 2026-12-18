@@ -78,7 +78,7 @@ from snippets import Snippets  # noqa: E402  (Tab-expanding code snippets)
 from filechooser import choose_path  # noqa: E402  (Ubuntu's file chooser, with New Folder)
 
 APP_NAME = "PyEditor"
-APP_VERSION = "0.7.2"
+APP_VERSION = "0.7.3"
 CONFIG_PATH = os.path.join(os.path.expanduser("~"), ".config", "pyeditor.json")
 CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".config", "pyeditor")
 THEMES_DIR = os.path.join(CONFIG_DIR, "themes")

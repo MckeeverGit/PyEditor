@@ -3,7 +3,7 @@
 All notable changes to PyEditor are listed here, newest first.
 Version numbers match `version:` in `snap/snapcraft.yaml`.
 
-## [Unreleased]
+## [0.7.3] - 2026-12-17
 
 ### Added
 - Find and Replace (Ctrl+F / Ctrl+H): match case, whole word and regular expressions,
