@@ -475,10 +475,29 @@ def is_stdlib(modname):
             and all(IDENT.match(p) for p in parts))
 
 
+# site-packages folders of the project's package space (.venv), searched as well when
+# finding installed packages. They're only searched, never run: the helper is always
+# PyEditor's own Python, so typing can't start a program from the project.
+EXTRA_PATHS = []
+
+
+def set_extra_paths(paths):
+    global EXTRA_PATHS, _MODULE_NAMES
+    paths = [p for p in paths if isinstance(p, str) and os.path.isdir(p)]
+    if paths == EXTRA_PATHS:
+        return
+    EXTRA_PATHS = paths
+    _MODULE_NAMES = None
+    for k in [k for k in _DESCRIBE_CACHE if not is_stdlib(k)]:
+        _DESCRIBE_CACHE.pop(k, None)
+
+
 def _helper(args, timeout=HELPER_SECONDS):
     # -I: isolated (no environment variables, no user site, no current folder on the
     # path). Finding installed packages needs the user's site-packages, so not -I there.
     flags = ["-E"] if args and args[0] in ("find", "modules") else ["-I"]
+    if args and args[0] in ("find", "modules"):
+        args = list(args) + [json.dumps(EXTRA_PATHS)]
     try:
         r = subprocess.run([sys.executable] + flags + [os.path.abspath(__file__)] + args,
                            capture_output=True, text=True, encoding="utf-8", timeout=timeout,
@@ -538,6 +557,12 @@ def _helper_main(argv):
     import importlib
     import pkgutil
     mode = argv[0]
+    if mode in ("modules", "find") and len(argv) > (1 if mode == "modules" else 2):
+        try:     # the project's package space: searched, not run
+            extra = json.loads(argv[-1])
+            sys.path[:0] = [p for p in extra if isinstance(p, str) and os.path.isdir(p)]
+        except (ValueError, TypeError):
+            pass
     if mode == "describe":
         modname = argv[1]
         if not is_stdlib(modname):

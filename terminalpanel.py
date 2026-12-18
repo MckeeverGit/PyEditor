@@ -124,9 +124,16 @@ class TerminalPanel:
             # runs in the new process: the terminal belongs to this shell, so Ctrl+C reaches it
             fcntl.ioctl(0, termios.TIOCSCTTY, 0)
 
+        env, venv = shell_env(), None
+        hook = getattr(self.app, "terminal_env", None)
+        if hook:
+            try:
+                env, venv = hook(env)
+            except Exception:
+                venv = None
         try:
             self.proc = subprocess.Popen(cmd, stdin=slave, stdout=slave, stderr=slave, cwd=cwd,
-                                         env=shell_env(), start_new_session=True,
+                                         env=env, start_new_session=True,
                                          preexec_fn=make_controlling_terminal, close_fds=True)
         except OSError as ex:
             os.close(master)
@@ -135,6 +142,8 @@ class TerminalPanel:
             return
         os.close(slave)
         self.fd = master
+        if venv:
+            self._show(f"(python and pip here use the packages in {venv})\n")
         self._decoder = codecs.getincrementaldecoder("utf-8")("replace")
         threading.Thread(target=self._read_loop, args=(master, self.proc), daemon=True).start()
         if not self._polling:

@@ -68,6 +68,7 @@ import debugpanel  # noqa: E402  (step-through debugger)
 import palette  # noqa: E402  (the Command Palette)
 import testpanel  # noqa: E402  (the TESTS tab)
 import problemspanel  # noqa: E402  (the PROBLEMS tab)
+import packagepanel  # noqa: E402  (the PACKAGES tab)
 import singleinstance  # noqa: E402  (one window: files open as tabs in it)
 import insertmenu  # noqa: E402  (Insert menu, right-click menu)
 from coursepanel import CoursePanel  # noqa: E402  (the COURSE sidebar section)
@@ -1817,6 +1818,8 @@ class PyEditor:
         m_view.add_command(label="Show Debugger", command=lambda: self.show_panel("debugger"))
         m_view.add_command(label="Problems in the Whole Project",
                            command=lambda: (self.show_panel("problems"), self.problems.check()))
+        m_view.add_command(label="Packages (Add Libraries like pygame)",
+                           command=lambda: self.show_panel("packages"))
         m_view.add_command(label="Command Palette…", accelerator="Ctrl+Shift+P",
                            command=lambda: self.palette.open())
         m_view.add_command(label="Show Output", command=lambda: self.show_panel("output"))
@@ -2047,7 +2050,8 @@ class PyEditor:
         self.panel_tabs = {}
         for key, title in (("output", "OUTPUT"), ("debugger", "DEBUGGER"), ("git", "GIT"),
                            ("terminal", "TERMINAL"), ("search", "SEARCH"),
-                           ("tests", "TESTS"), ("problems", "PROBLEMS")):
+                           ("tests", "TESTS"), ("problems", "PROBLEMS"),
+                           ("packages", "PACKAGES")):
             holder = tk.Frame(bar)
             holder.pack(side="left", padx=(px(6), 0))
             lbl = tk.Label(holder, text=title, font=self.ui_small, padx=px(8), pady=px(4),
@@ -2068,6 +2072,7 @@ class PyEditor:
         self.search = findreplace.SearchPanel(self, self.panel_body)
         self.tests = testpanel.TestPanel(self, self.panel_body)
         self.problems = problemspanel.ProblemsPanel(self, self.panel_body)
+        self.packages = packagepanel.PackagePanel(self, self.panel_body)
 
         # Output
         self.out_frame = tk.Frame(self.panel_body)
@@ -2162,12 +2167,15 @@ class PyEditor:
             self.toggle_view("show_panel", False)
         frames = {"output": self.out_frame, "debugger": self.dbg_frame, "git": self.git.frame,
                   "terminal": self.terminal.frame, "search": self.search.frame,
-                  "tests": self.tests.frame, "problems": self.problems.frame}
+                  "tests": self.tests.frame, "problems": self.problems.frame,
+                  "packages": self.packages.frame}
         for frame in frames.values():
             frame.pack_forget()
         frames[key].pack(fill="both", expand=True)
         if key == "git" and self.current_panel != "git":
             self.git.refresh()
+        if key == "packages":
+            self.packages.refresh()
         if key == "problems" and not self.problems.checked:
             self.problems.check()
         if key == "terminal":
@@ -2198,6 +2206,8 @@ class PyEditor:
             if child is not doc.frame:
                 child.pack_forget()
         self.doc = doc
+        if getattr(self, "packages", None):
+            self.packages.sync()
         self._active_view = None
         if self.findbar.is_open():
             self.findbar.clear_marks()
@@ -2280,6 +2290,7 @@ class PyEditor:
         self.search.apply_theme(t)
         self.tests.apply_theme(t)
         self.problems.apply_theme(t)
+        self.packages.apply_theme(t)
         self.split.apply_theme(t)
         self.intel.apply_theme(t)
         self.debug.apply_theme(t)
@@ -3527,6 +3538,8 @@ class PyEditor:
                 self.toggle_view("show_sidebar")
 
     def refresh_explorer(self):
+        if getattr(self, "packages", None):
+            self.packages.sync()
         tv = self.explorer
         opened = {tv.item(i, "values")[0] for i in self._all_items(tv)
                   if tv.item(i, "open") and tv.item(i, "values")}
@@ -4407,7 +4420,8 @@ class PyEditor:
                      "terminal": ("Terminal", self.terminal.text),
                      "search": ("Search results", self.search.tree),
                      "tests": ("Tests", self.tests.tree),
-                     "problems": ("Problems", self.problems.tree)}.get(self.current_panel)
+                     "problems": ("Problems", self.problems.tree),
+                     "packages": ("Packages", self.packages.tree)}.get(self.current_panel)
             if panel:
                 found.append(panel)
         if self.md_preview_shown():
@@ -4686,7 +4700,7 @@ class PyEditor:
             env.pop(k, None)
         self._stderr_lines = []
         cmd = ([NODE, doc.path] if lang == "javascript"
-               else [sys.executable, "-u", "-c", RUNNER, doc.path])
+               else [self.project_python(), "-u", "-c", RUNNER, doc.path])
         debug = self.debug.wants_debug(doc, step)
         if not debugpanel.SUPPORTED and lang == "python" and self.debug.bps.all():
             self.write_output("(Breakpoints are ignored: the debugger isn't available on "
@@ -4816,6 +4830,41 @@ class PyEditor:
         if first:
             self.debug_tv.selection_set(first[0])
             self.debug_tv.focus(first[0])
+        missing = self.missing_module(data)
+        if missing:
+            self.root.after(50, lambda: self.packages.offer(missing))
+
+    @staticmethod
+    def missing_module(data):
+        """The module a crash says isn't installed ("No module named 'pygame'"), if the
+        Packages tab could install it."""
+        if not data or data.get("type") != "ModuleNotFoundError":
+            return None
+        m = re.match(r"No module named '([A-Za-z_][\w.]{0,99})'$", str(data.get("message", "")))
+        if not m:
+            return None
+        top = m.group(1).split(".")[0]
+        if top in getattr(sys, "stdlib_module_names", ()) and top not in packagepanel.NOT_FROM_PIP:
+            return None
+        return m.group(1)
+
+    def project_python(self):
+        """The Python that Run, Tests and the debugger use: the package space of the
+        current project (its .venv), or the shared one for loose files, once PyEditor (or
+        you) has made it; until then PyEditor's own Python."""
+        return packagepanel.python_for(packagepanel.project_root(self))
+
+    def terminal_env(self, env):
+        """The TERMINAL tab uses the same package space (like `source .venv/bin/activate`).
+        Not in the Flatpak: its shell runs outside, where the sandbox's Python isn't."""
+        if packagepanel.IN_FLATPAK:
+            return env, None
+        venv = packagepanel.env_for(packagepanel.project_root(self))
+        # only spaces PyEditor made or you OK'd: a downloaded project's .venv/bin could
+        # hold its own `git` or `ls`
+        if not packagepanel.is_env(venv) or not packagepanel.trusted(venv):
+            return env, None
+        return packagepanel.activate(venv, env), venv
 
     def stop(self):
         if self.proc and self.proc.poll() is None:

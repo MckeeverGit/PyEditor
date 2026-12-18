@@ -55,6 +55,15 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   more copying files by hand).
 - Theme > Dracula (dark): the free Dracula theme's colors exactly as in VS Code (MIT License,
   credit in the README).
+- PACKAGES tab (View > Packages): install and remove pip packages without typing commands.
+  Shows PyPI's details (what it is, who made it, licence, age) before every install; Find
+  Packages lists beginner-friendly packages by category; Search PyPI… opens pypi.org; More ▾
+  updates, installs a specific version or everything in requirements.txt.
+- Each project gets its own package space (`.venv`); loose files share one. Run, Tests, the
+  debugger, the TERMINAL tab and code suggestions all use it, and requirements.txt is kept
+  up to date.
+- When a program stops with "No module named …", PyEditor offers to install it (and knows
+  that `import cv2` means opencv-python, `import PIL` means pillow).
 
 ### Fixed
 - Forest theme: code colors no longer blend into the green background. They now avoid
@@ -102,6 +111,12 @@ Version numbers match `version:` in `snap/snapcraft.yaml`.
   replaces a built-in theme.
 - One window: a second launch hands over its files through a socket in a folder only your
   account can open (the sender's account is checked on Linux); only file paths are accepted.
+- Packages: nothing installs without your OK; warnings for look-alike names, brand-new
+  packages and known security problems; names are checked and passed after `--` so they
+  can't act as pip options; only pypi.org is used and pip reads no settings files;
+  requirements.txt lines with links, paths or options are skipped; never system Python or
+  sudo. A package space that came with a project needs your OK before use, and the
+  terminal only switches to ones PyEditor made or you approved.
 
 ### Documentation
 - README: PyEditor is not made, endorsed or supported by Anthropic.

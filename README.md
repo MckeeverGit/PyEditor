@@ -300,6 +300,35 @@ Watch your Python program run one line at a time (Linux and macOS for now).
   seconds. If the computer or PyEditor crashes, it offers the work back the next time it
   starts.
 
+## Packages (adding libraries like pygame)
+Packages are extra libraries other people have written, like **pygame** for games or
+**requests** for the web. The free, official place they come from is
+[PyPI](https://pypi.org), the Python Package Index. Open the **PACKAGES** tab (View >
+Packages) to add them without typing pip commands:
+
+- **Install**: type a name (for example `pygame`) and press Install. Before anything is
+  installed, PyEditor shows what PyPI says about it (what it does, who made it, its
+  licence, how long it's been around) and asks you to OK it.
+- **Find Packages** lists popular, beginner-friendly packages by what they're for: games,
+  websites, charts, pictures, spreadsheets, the terminal and testing. Double-click one to
+  install it.
+- **Search PyPI…** opens pypi.org in your browser with your words filled in. When you find
+  a package, type its name in the box and press Install.
+- **Remove** takes a package out again.
+- **More ▾** has the rest: update a package, install a specific version, install
+  everything in `requirements.txt`, and show the helper packages your packages need.
+- **Forgot to install something?** If your program stops with `No module named 'pygame'`,
+  PyEditor offers to install it. It knows the names that differ: `import cv2` needs
+  `opencv-python`, `import PIL` needs `pillow`.
+
+**Where packages go:** each project folder gets its own package space, a `.venv` folder
+inside it (an existing `venv` folder made with `python -m venv` works too). Files that
+aren't in a project share one package space. Run, the TESTS tab, the debugger, the
+TERMINAL tab and code suggestions all use the same package space, so what you install is
+what your program sees. PyEditor also keeps the project's `requirements.txt` up to date
+(the list others use to install what your project needs: `pip install -r
+requirements.txt`).
+
 ## Markdown Preview
 In a Markdown (`.md`) file, press **F5** or **Ctrl+Shift+V** (or View > Markdown Preview) to
 see the formatted page beside your text. It updates as you type and scrolls along with the
@@ -344,6 +373,9 @@ git push
 pip install requests
 python3 my_script.py
 ```
+
+When the project has a package space (see Packages), `python` and `pip` in the terminal use
+it, just like `source .venv/bin/activate`.
 
 - **Ctrl+C** stops the running command (with text selected, it copies instead)
 - **↑ / ↓** bring back earlier commands; **Ctrl+L** or the **Clear** button clears the screen
@@ -557,6 +589,7 @@ dbgchild.py                 the debugger's half that runs inside your program
 insertmenu.py               the Insert menu and the right-click Insert menu
 palette.py                  the Command Palette
 testpanel.py                the TESTS tab
+packagepanel.py             the PACKAGES tab (pip, package spaces, PyPI details)
 problemspanel.py            the PROBLEMS tab
 singleinstance.py           one window: files you open become tabs in it
 CHANGELOG.md                what changed in each version
@@ -638,6 +671,17 @@ things until Tk adds that. If something doesn't work for you, please
   file in a folder only your account can open; on Linux it also checks the sender is
   your own account. Only file paths are accepted.
 - **Tests** run your project's code, so they only run when you ask.
+- **Packages:** nothing is installed or removed until you OK it, after seeing PyPI's
+  details. You're warned about names one typo away from popular packages (a common trick
+  for fake packages), brand-new packages and known security problems. Packages go into a
+  package space, never into your system's Python, and PyEditor never uses sudo. Names are
+  checked before they reach pip, only pypi.org is used, and pip reads no settings files,
+  so a project can't point it at another download site. Lines in `requirements.txt` that
+  could install from somewhere else (links, paths, `--index-url`) are skipped. The list of
+  installed packages is read from files, without running anything. A package space that
+  came with someone else's project could contain anything, so PyEditor asks before using
+  it, and the TERMINAL tab only switches to package spaces PyEditor made or you approved.
+  PyEditor tells PyPI only that it is "PyEditor", nothing about you.
 - **Extensions** are programs with the same access as you. PyEditor asks before running a
   new one, and again whenever one changes. Only allow extensions you trust.
 - **Downloaded libraries** (the Claude library and Ruff) are pinned to exact versions and

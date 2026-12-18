@@ -80,6 +80,7 @@ parts:
       palette.py: opt/pyeditor/palette.py
       testpanel.py: opt/pyeditor/testpanel.py
       problemspanel.py: opt/pyeditor/problemspanel.py
+      packagepanel.py: opt/pyeditor/packagepanel.py
       singleinstance.py: opt/pyeditor/singleinstance.py
       secretguard.py: opt/pyeditor/secretguard.py
       LICENSE: opt/pyeditor/LICENSE
